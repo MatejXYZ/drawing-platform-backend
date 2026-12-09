@@ -3,6 +3,15 @@ image: eclipse-temurin:25-jdk
 stages:
   - test
 
+services:
+  - name: docker:dind
+    alias: docker
+    command: ["--tls=false"]
+
+variables:
+  DOCKER_HOST: "tcp://docker:2375"
+  DOCKER_TLS_CERTDIR: ""
+
 test:
   stage: test
   script:
