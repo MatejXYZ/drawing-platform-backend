@@ -1,5 +1,6 @@
 package cz.cvut.simecmat.painting.user;
 
+import cz.cvut.simecmat.painting.user.exceptions.InvalidUsernameException;
 import cz.cvut.simecmat.painting.user.exceptions.UserAlreadyRegisteredException;
 import cz.cvut.simecmat.painting.user.exceptions.UserNotFoundException;
 import cz.cvut.simecmat.painting.user.exceptions.UsernameAlreadyExistsException;
@@ -34,7 +35,7 @@ public class UserService {
         }
 
         if (username == null || username.isBlank() || username.length() > 100) {
-            throw new IllegalArgumentException("Username must be non-blank and at most 100 characters");
+            throw new InvalidUsernameException();
         }
 
         if (userRepository.existsByUsername(username)) {
