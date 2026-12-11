@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -37,6 +38,27 @@ class SecurityConfigTest {
 
     @Mock
     private OidcUserRequest userRequest;
+
+    @Test
+    void propagatesLocalUserLookupFailure() {
+        String issuer = "https://google.com";
+        String subject = "123456789012345678901";
+        Instant issuedAt = Instant.parse("2026-12-11T10:00:00Z");
+        OidcIdToken idToken = new OidcIdToken(
+                "test-id-token", issuedAt, issuedAt.plusSeconds(300),
+                Map.of("iss", issuer, "sub", subject));
+        OidcUser externalUser = new DefaultOidcUser(
+                List.of(new SimpleGrantedAuthority("OIDC_USER")), idToken);
+        IllegalStateException lookupFailure = new IllegalStateException("Local-user lookup failed");
+        when(oidcIdentityLoader.loadUser(userRequest)).thenReturn(externalUser);
+        when(userService.findByOidcIssuerAndOidcSubject(issuer, subject))
+                .thenThrow(lookupFailure);
+
+        var service = new SecurityConfig().oidcUserService(userService, oidcIdentityLoader);
+
+        assertThatThrownBy(() -> service.loadUser(userRequest)).isSameAs(lookupFailure);
+        verify(userService).findByOidcIssuerAndOidcSubject(issuer, subject);
+    }
 
     @Test
     void preservesOidcPrincipalWhenAddingLocalRole() {
