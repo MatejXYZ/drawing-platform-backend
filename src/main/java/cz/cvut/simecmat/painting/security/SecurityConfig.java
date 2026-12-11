@@ -46,13 +46,16 @@ public class SecurityConfig {
     }
 
     @Bean
-    OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService(
-            UserService userService) {
+    OidcUserService oidcIdentityLoader() {
+        return new OidcUserService();
+    }
 
-        OidcUserService delegate = new OidcUserService();
+    @Bean
+    OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService(
+            UserService userService, OidcUserService oidcIdentityLoader) {
 
         return userRequest -> {
-            OidcUser oidcUser = delegate.loadUser(userRequest);
+            OidcUser oidcUser = oidcIdentityLoader.loadUser(userRequest);
 
             String issuer = Objects.requireNonNull(oidcUser.getIssuer()).toString();
             String subject = oidcUser.getSubject();
