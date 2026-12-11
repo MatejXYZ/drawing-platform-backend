@@ -104,8 +104,43 @@ class OidcLoginIntegrationTest {
     }
 
     @Test
+    void successfulLoginChangesSessionIdentifier() throws Exception {
+        MockHttpSession session = new MockHttpSession(context.getServletContext());
+        String originalSessionId = session.getId();
+
+        var authenticatedSession = logInLocalUser(session);
+
+        assertThat(authenticatedSession.getId()).isNotEqualTo(originalSessionId);
+        SecurityContext savedContext = (SecurityContext) authenticatedSession.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        assertThat(savedContext).isNotNull();
+        var authentication = savedContext.getAuthentication();
+        assertThat(authentication).isNotNull();
+        assertThat(authentication.isAuthenticated()).isTrue();
+        assertThat(authentication.getAuthorities())
+                .extracting(GrantedAuthority::getAuthority).contains("ROLE_USER");
+    }
+
+    @Test
     void successfulLoginStoresLocalUserAuthenticationInSession() throws Exception {
-        var start = mvc.perform(get("/oauth2/authorization/google"))
+        var authenticatedSession = logInLocalUser(new MockHttpSession(context.getServletContext()));
+        assertThat(authenticatedSession.getAttribute("SPRING_SECURITY_LAST_EXCEPTION")).isNull();
+        SecurityContext savedContext = (SecurityContext) authenticatedSession.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        assertThat(savedContext).isNotNull();
+        var authentication = savedContext.getAuthentication();
+        assertThat(authentication).isNotNull();
+        assertThat(authentication.isAuthenticated()).isTrue();
+        assertThat(authentication.getPrincipal()).isInstanceOf(OidcUser.class);
+        OidcUser principal = (OidcUser) authentication.getPrincipal();
+        assertThat(principal).isNotNull();
+        assertThat(principal.getSubject()).isEqualTo(SUBJECT);
+        assertThat(authentication.getAuthorities())
+                .extracting(GrantedAuthority::getAuthority).contains("ROLE_USER");
+    }
+
+    private MockHttpSession logInLocalUser(MockHttpSession existingSession) throws Exception {
+        var start = mvc.perform(get("/oauth2/authorization/google").session(existingSession))
                 .andExpect(status().is3xxRedirection()).andReturn();
         MockHttpSession session = (MockHttpSession) start.getRequest().getSession(false);
         assertThat(session).isNotNull();
@@ -134,25 +169,20 @@ class OidcLoginIntegrationTest {
                 .thenReturn(Optional.of(new User("alice", ISSUER, SUBJECT)));
 
         var callback = mvc.perform(get("/login/oauth2/code/google").session(session)
+                        .with(request -> {
+                            request.setRequestedSessionId(session.getId());
+                            request.setRequestedSessionIdValid(true);
+                            request.setRequestedSessionIdFromCookie(true);
+                            return request;
+                        })
                         .param("code", "test-code").param("state",
                                 UriUtils.decode(state, StandardCharsets.UTF_8)))
                 .andExpect(status().is3xxRedirection()).andReturn();
 
         var authenticatedSession = callback.getRequest().getSession(false);
         assertThat(authenticatedSession).isNotNull();
-        assertThat(authenticatedSession.getAttribute("SPRING_SECURITY_LAST_EXCEPTION")).isNull();
-        SecurityContext savedContext = (SecurityContext) authenticatedSession.getAttribute(
-                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
-        assertThat(savedContext).isNotNull();
-        var authentication = savedContext.getAuthentication();
-        assertThat(authentication).isNotNull();
-        assertThat(authentication.isAuthenticated()).isTrue();
-        assertThat(authentication.getPrincipal()).isInstanceOf(OidcUser.class);
-        OidcUser principal = (OidcUser) authentication.getPrincipal();
-        assertThat(principal).isNotNull();
-        assertThat(principal.getSubject()).isEqualTo(SUBJECT);
-        assertThat(authentication.getAuthorities())
-                .extracting(GrantedAuthority::getAuthority).contains("ROLE_USER");
+        assertThat(authenticatedSession).isInstanceOf(MockHttpSession.class);
+        return (MockHttpSession) authenticatedSession;
     }
 
     @Configuration
