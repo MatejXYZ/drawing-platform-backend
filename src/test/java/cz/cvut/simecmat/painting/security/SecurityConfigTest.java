@@ -1,6 +1,8 @@
 package cz.cvut.simecmat.painting.security;
 
 import cz.cvut.simecmat.painting.user.UserService;
+import cz.cvut.simecmat.painting.user.User;
+import cz.cvut.simecmat.painting.user.Role;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
@@ -36,9 +38,62 @@ class SecurityConfigTest {
     private OidcUserRequest userRequest;
 
     @Test
+    void existingLocalAdminReceivesAdminRole() {
+        String issuer = "https://google.com";
+        String subject = "123456789012345678901";
+        Instant issuedAt = Instant.parse("2026-12-11T10:00:00Z");
+        OidcIdToken idToken = new OidcIdToken(
+                "test-id-token", issuedAt, issuedAt.plusSeconds(300),
+                Map.of("iss", issuer, "sub", subject));
+        OidcUser externalUser = new DefaultOidcUser(
+                List.of(new SimpleGrantedAuthority("OIDC_USER")), idToken);
+        User localUser = new User("alice", issuer, subject);
+        localUser.setRole(Role.ADMIN);
+        when(oidcIdentityLoader.loadUser(userRequest)).thenReturn(externalUser);
+        when(userService.findByOidcIssuerAndOidcSubject(issuer, subject))
+                .thenReturn(Optional.of(localUser));
+
+        OidcUser principal = new SecurityConfig()
+                .oidcUserService(userService, oidcIdentityLoader)
+                .loadUser(userRequest);
+
+        assertThat(principal).isNotNull();
+        assertThat(principal.getAuthorities())
+                .extracting(GrantedAuthority::getAuthority)
+                .contains("ROLE_ADMIN")
+                .doesNotContain("ROLE_USER");
+    }
+
+    @Test
+    void existingLocalUserReceivesUserRole() {
+        String issuer = "https://google.com";
+        String subject = "123456789012345678901";
+        Instant issuedAt = Instant.parse("2026-12-11T10:00:00Z");
+        OidcIdToken idToken = new OidcIdToken(
+                "test-id-token", issuedAt, issuedAt.plusSeconds(300),
+                Map.of("iss", issuer, "sub", subject));
+        OidcUser externalUser = new DefaultOidcUser(
+                List.of(new SimpleGrantedAuthority("OIDC_USER")), idToken);
+        User localUser = new User("alice", issuer, subject);
+        when(oidcIdentityLoader.loadUser(userRequest)).thenReturn(externalUser);
+        when(userService.findByOidcIssuerAndOidcSubject(issuer, subject))
+                .thenReturn(Optional.of(localUser));
+
+        OidcUser principal = new SecurityConfig()
+                .oidcUserService(userService, oidcIdentityLoader)
+                .loadUser(userRequest);
+
+        assertThat(principal).isNotNull();
+        assertThat(principal.getAuthorities())
+                .extracting(GrantedAuthority::getAuthority)
+                .contains("ROLE_USER")
+                .doesNotContain("ROLE_ADMIN");
+    }
+
+    @Test
     void unknownOidcIdentityReceivesNoApplicationRoleAndIsNotRegistered() {
-        String issuer = "https://accounts.google.com";
-        String subject = "google-subject-123";
+        String issuer = "https://google.com";
+        String subject = "123456789012345678901";
         Instant issuedAt = Instant.parse("2026-12-11T10:00:00Z");
         OidcIdToken idToken = new OidcIdToken(
                 "test-id-token", issuedAt, issuedAt.plusSeconds(300),
