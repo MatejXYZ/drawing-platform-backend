@@ -1,17 +1,25 @@
 package cz.cvut.simecmat.painting.user;
 
 import cz.cvut.simecmat.painting.user.dto.UserResponse;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import cz.cvut.simecmat.painting.security.SecurityService;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Objects;
 
 @RestController
 @RequestMapping("/api/users")
 public class UserController {
     private final UserService userService;
+    private final SecurityService securityService;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService,
+                          SecurityService securityService) {
         this.userService = userService;
+        this.securityService = securityService;
     }
 
     @GetMapping("/me")
@@ -20,4 +28,27 @@ public class UserController {
 
         return UserResponse.from(user);
     }
+
+    /**
+     * Request and response are passed to the security service to persist the updated
+     * authentication after registration, so subsequent requests receive the local user role.
+     */
+    @PostMapping
+    public UserResponse registerUser(
+            @RequestParam String username,
+            @AuthenticationPrincipal OidcUser principal,
+            HttpServletRequest request,
+            HttpServletResponse response
+    ) {
+        User user = userService.registerOidcUser(
+                Objects.requireNonNull(principal.getIssuer()).toString(),
+                principal.getSubject(),
+                username
+        );
+
+        securityService.updateSecurityContextRole(user, request, response);
+
+        return UserResponse.from(user);
+    }
+
 }

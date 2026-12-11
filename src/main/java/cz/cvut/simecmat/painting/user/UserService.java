@@ -3,14 +3,14 @@ package cz.cvut.simecmat.painting.user;
 import cz.cvut.simecmat.painting.user.exceptions.UserAlreadyRegisteredException;
 import cz.cvut.simecmat.painting.user.exceptions.UserNotFoundException;
 import cz.cvut.simecmat.painting.user.exceptions.UsernameAlreadyExistsException;
+import jakarta.transaction.Transactional;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Service;
 
-import java.util.Objects;
-import java.util.Optional;
+import java.util.*;
 
 @Service
 public class UserService {
@@ -26,6 +26,7 @@ public class UserService {
         );
     }
 
+    @Transactional
     public User registerOidcUser(String issuer, String subject, String username) {
         if (issuer == null || issuer.isBlank()
                 || subject == null || subject.isBlank()) {
@@ -49,6 +50,8 @@ public class UserService {
                 issuer,
                 subject
         );
+
+        user.setRole(Role.USER);
 
         return userRepository.save(user);
     }

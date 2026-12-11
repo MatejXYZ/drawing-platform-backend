@@ -14,6 +14,10 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.DelegatingSecurityContextRepository;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextRepository;
 
 import java.util.HashSet;
 import java.util.Objects;
@@ -25,7 +29,8 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
-            OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService
+            OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService,
+            SecurityContextRepository securityContextRepository
     ) {
         return http
                 .authorizeHttpRequests((authorize) -> authorize
@@ -36,6 +41,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/users").hasRole("ADMIN")
                         .anyRequest().denyAll()
                 )
+                .securityContext(context -> context
+                        .securityContextRepository(securityContextRepository)
+                )
                 .oauth2Login(oauth -> oauth
                         .userInfoEndpoint(userInfo ->
                                 userInfo.oidcUserService(oidcUserService)
@@ -43,6 +51,14 @@ public class SecurityConfig {
                 )
                 .csrf(CsrfConfigurer::spa)
                 .build();
+    }
+
+    @Bean
+    SecurityContextRepository securityContextRepository() {
+        return new DelegatingSecurityContextRepository(
+                new RequestAttributeSecurityContextRepository(),
+                new HttpSessionSecurityContextRepository()
+        );
     }
 
     @Bean
