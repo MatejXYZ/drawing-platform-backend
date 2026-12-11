@@ -5,6 +5,8 @@ import cz.cvut.simecmat.painting.user.exceptions.UserAlreadyRegisteredException;
 import cz.cvut.simecmat.painting.user.exceptions.UserNotFoundException;
 import cz.cvut.simecmat.painting.user.exceptions.UsernameAlreadyExistsException;
 import jakarta.transaction.Transactional;
+import org.hibernate.exception.ConstraintViolationException;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -54,7 +56,26 @@ public class UserService {
 
         user.setRole(Role.USER);
 
-        return userRepository.save(user);
+        try {
+            User savedUser = userRepository.save(user);
+            // Flush immediate unique constraints before the transaction commits outside this method.
+            userRepository.flush();
+            return savedUser;
+        } catch (DataIntegrityViolationException exception) {
+            Throwable cause = exception;
+            while (cause != null) {
+                if (cause instanceof ConstraintViolationException violation) {
+                    if ("uq_user_username".equals(violation.getConstraintName())) {
+                        throw new UsernameAlreadyExistsException(username);
+                    }
+                    if ("uq_user_oidc_identity".equals(violation.getConstraintName())) {
+                        throw new UserAlreadyRegisteredException();
+                    }
+                }
+                cause = cause.getCause();
+            }
+            throw exception;
+        }
     }
 
     public User getCurrentUser() {
