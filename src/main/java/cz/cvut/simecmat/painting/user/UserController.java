@@ -1,13 +1,16 @@
 package cz.cvut.simecmat.painting.user;
 
 import cz.cvut.simecmat.painting.user.dto.UserResponse;
+import cz.cvut.simecmat.painting.user.dto.RegisterUserRequest;
 import cz.cvut.simecmat.painting.security.SecurityService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.web.bind.annotation.*;
 
+import java.net.URI;
 import java.util.Objects;
 
 @RestController
@@ -34,8 +37,8 @@ public class UserController {
      * authentication after registration, so subsequent requests receive the local user role.
      */
     @PostMapping
-    public UserResponse registerUser(
-            @RequestParam String username,
+    public ResponseEntity<UserResponse> registerUser(
+            @RequestBody RegisterUserRequest registration,
             @AuthenticationPrincipal OidcUser principal,
             HttpServletRequest request,
             HttpServletResponse response
@@ -43,12 +46,13 @@ public class UserController {
         User user = userService.registerOidcUser(
                 Objects.requireNonNull(principal.getIssuer()).toString(),
                 principal.getSubject(),
-                username
+                registration.username()
         );
 
         securityService.updateSecurityContextRole(user, request, response);
 
-        return UserResponse.from(user);
+        return ResponseEntity.created(URI.create("/api/users/me"))
+                .body(UserResponse.from(user));
     }
 
 }
