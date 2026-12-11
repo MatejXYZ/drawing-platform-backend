@@ -51,7 +51,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 
@@ -76,6 +78,69 @@ class OidcLoginIntegrationTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    @Test
+    void logoutWithValidCsrfInvalidatesSession() throws Exception {
+        var session = logInLocalUser(new MockHttpSession(context.getServletContext()));
+        SecurityContext originalContext = (SecurityContext) session.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        assertThat(originalContext).isNotNull();
+        var authentication = originalContext.getAuthentication();
+        assertThat(authentication).isNotNull();
+        assertThat(authentication.isAuthenticated()).isTrue();
+
+        var logout = mvc.perform(post("/logout").session(session).with(csrf()))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login?logout")).andReturn();
+
+        assertThat(session.isInvalid()).isTrue();
+        assertThat(originalContext.getAuthentication()).isNull();
+        var resultingSession = logout.getRequest().getSession(false);
+        if (resultingSession != null) {
+            assertThat(resultingSession.getAttribute(
+                    HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)).isNull();
+        }
+    }
+
+    @Test
+    void logoutWithoutCsrfPreservesAuthentication() throws Exception {
+        var session = logInLocalUser(new MockHttpSession(context.getServletContext()));
+        SecurityContext originalContext = (SecurityContext) session.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        assertThat(originalContext).isNotNull();
+        var authentication = originalContext.getAuthentication();
+        assertThat(authentication).isNotNull();
+        assertThat(authentication.isAuthenticated()).isTrue();
+
+        mvc.perform(post("/logout").session(session))
+                .andExpect(status().isForbidden());
+
+        assertThat(session.isInvalid()).isFalse();
+        assertThat(session.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)).isSameAs(originalContext);
+        assertThat(originalContext.getAuthentication()).isSameAs(authentication);
+        assertThat(authentication.isAuthenticated()).isTrue();
+    }
+
+    @Test
+    void logoutWithInvalidCsrfPreservesAuthentication() throws Exception {
+        var session = logInLocalUser(new MockHttpSession(context.getServletContext()));
+        SecurityContext originalContext = (SecurityContext) session.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        assertThat(originalContext).isNotNull();
+        var authentication = originalContext.getAuthentication();
+        assertThat(authentication).isNotNull();
+        assertThat(authentication.isAuthenticated()).isTrue();
+
+        mvc.perform(post("/logout").session(session).with(csrf().useInvalidToken()))
+                .andExpect(status().isForbidden());
+
+        assertThat(session.isInvalid()).isFalse();
+        assertThat(session.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)).isSameAs(originalContext);
+        assertThat(originalContext.getAuthentication()).isSameAs(authentication);
+        assertThat(authentication.isAuthenticated()).isTrue();
     }
 
     @Test
