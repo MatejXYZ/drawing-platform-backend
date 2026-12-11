@@ -1,9 +1,15 @@
 package cz.cvut.simecmat.painting.user;
 
 import cz.cvut.simecmat.painting.user.exceptions.UserAlreadyRegisteredException;
+import cz.cvut.simecmat.painting.user.exceptions.UserNotFoundException;
 import cz.cvut.simecmat.painting.user.exceptions.UsernameAlreadyExistsException;
+import org.springframework.security.authentication.InsufficientAuthenticationException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.stereotype.Service;
 
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
@@ -45,5 +51,20 @@ public class UserService {
         );
 
         return userRepository.save(user);
+    }
+
+    public User getCurrentUser() {
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication == null || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof OidcUser oidcUser)) {
+            throw new InsufficientAuthenticationException("Authenticated OIDC user is required");
+        }
+
+        return findByOidcIssuerAndOidcSubject(
+                Objects.requireNonNull(oidcUser.getIssuer()).toString(),
+                oidcUser.getSubject()
+        ).orElseThrow(UserNotFoundException::new);
     }
 }
