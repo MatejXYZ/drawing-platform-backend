@@ -48,10 +48,12 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 
 @SpringJUnitWebConfig(OidcLoginIntegrationTest.TestConfig.class)
 class OidcLoginIntegrationTest {
@@ -74,6 +76,31 @@ class OidcLoginIntegrationTest {
     @BeforeEach
     void setUp() {
         mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    @Test
+    void rejectedLoginDoesNotAuthenticateSession() throws Exception {
+        var start = mvc.perform(get("/oauth2/authorization/google"))
+                .andExpect(status().is3xxRedirection()).andReturn();
+        MockHttpSession session = (MockHttpSession) start.getRequest().getSession(false);
+        assertThat(session).isNotNull();
+        String redirectUrl = start.getResponse().getRedirectedUrl();
+        assertThat(redirectUrl).isNotNull();
+        String state = UriComponentsBuilder.fromUriString(redirectUrl)
+                .build().getQueryParams().getFirst("state");
+        assertThat(state).isNotNull();
+
+        var callback = mvc.perform(get("/login/oauth2/code/google").session(session)
+                        .param("error", "access_denied")
+                        .param("state", UriUtils.decode(state, StandardCharsets.UTF_8)))
+                .andExpect(status().is3xxRedirection())
+                .andExpect(redirectedUrl("/login?error")).andReturn();
+
+        var failedSession = callback.getRequest().getSession(false);
+        assertThat(failedSession).isNotNull();
+        assertThat(failedSession.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)).isNull();
+        verifyNoInteractions(userService);
     }
 
     @Test
