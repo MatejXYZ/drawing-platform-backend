@@ -7,6 +7,8 @@ import cz.cvut.simecmat.painting.user.exceptions.UsernameAlreadyExistsException;
 import jakarta.transaction.Transactional;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -27,6 +29,10 @@ public class UserService {
         return userRepository.findByOidcIssuerAndOidcSubject(
                 oidcIssuer, oidcSubject
         );
+    }
+
+    public Page<User> getUsers(Pageable pageable) {
+        return userRepository.findAll(pageable);
     }
 
     @Transactional

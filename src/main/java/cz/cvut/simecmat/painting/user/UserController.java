@@ -1,10 +1,14 @@
 package cz.cvut.simecmat.painting.user;
 
+import cz.cvut.simecmat.painting.pagination.PageResponse;
+import cz.cvut.simecmat.painting.user.dto.AdminUserResponse;
 import cz.cvut.simecmat.painting.user.dto.UserResponse;
 import cz.cvut.simecmat.painting.user.dto.RegisterUserRequest;
 import cz.cvut.simecmat.painting.security.SecurityService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.web.SortDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
@@ -23,6 +27,15 @@ public class UserController {
                           SecurityService securityService) {
         this.userService = userService;
         this.securityService = securityService;
+    }
+
+    @GetMapping
+    public PageResponse<AdminUserResponse> getUsers(
+            @SortDefault(sort = "username") Pageable pageable
+    ) {
+        return PageResponse.from(
+            userService.getUsers(pageable).map(AdminUserResponse::from)
+        );
     }
 
     @GetMapping("/me")
