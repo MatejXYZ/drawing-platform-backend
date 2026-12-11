@@ -5,8 +5,11 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.Generated;
 import org.hibernate.annotations.UuidGenerator;
+import org.hibernate.generator.EventType;
 
+import java.time.Instant;
 import java.util.UUID;
 
 @Getter
@@ -31,6 +34,10 @@ public class User {
 
     @Column(nullable = false)
     private String oidcSubject;
+
+    @Generated(event = EventType.INSERT)
+    @Column(name = "registered_at", insertable = false, updatable = false)
+    private Instant registeredAt;
 
     public User(String username, String oidcIssuer, String oidcSubject) {
         this.username = username;

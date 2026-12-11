@@ -12,6 +12,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,6 +46,22 @@ class UserRepositoryIntegrationTest {
         assertThat(loadedUser.getOidcIssuer()).isEqualTo("https://google.com");
         assertThat(loadedUser.getOidcSubject()).isEqualTo("123456789012345678901");
         assertThat(loadedUser.getRole()).isEqualTo(Role.ADMIN);
+    }
+
+    @Test
+    void savesAndLoadsRegistrationTimestamp() {
+        User user = new User("alice", "https://google.com", "123456789012345678901");
+        assertThat(user.getRegisteredAt()).isNull();
+
+        User savedUser = userRepository.saveAndFlush(user);
+        UUID id = savedUser.getId();
+        Instant registeredAt = savedUser.getRegisteredAt();
+        assertThat(registeredAt).isNotNull();
+        entityManager.clear();
+
+        User loadedUser = userRepository.findById(id).orElseThrow();
+
+        assertThat(loadedUser.getRegisteredAt()).isEqualTo(registeredAt);
     }
 
     @Test
