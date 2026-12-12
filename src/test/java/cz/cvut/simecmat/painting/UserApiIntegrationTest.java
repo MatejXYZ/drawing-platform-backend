@@ -413,6 +413,31 @@ class UserApiIntegrationTest {
         assertThat(userSnapshots()).containsExactlyInAnyOrderElementsOf(usersBefore);
     }
 
+    @Test
+    void rejectsDeletedAccountSession() throws Exception {
+        saveUser("admin", SUBJECT, Role.ADMIN);
+        User target = saveUser("target", TARGET_SUBJECT, Role.USER);
+        MockHttpSession adminSession = oidcSession("OIDC_USER", "ROLE_ADMIN");
+        MockHttpSession targetSession = oidcSessionFor(TARGET_SUBJECT, "OIDC_USER", "ROLE_USER");
+
+        mvc.perform(get("/api/users/me").session(targetSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("target"));
+
+        mvc.perform(delete("/api/users/{id}", target.getId()).session(adminSession).with(csrf()))
+                .andExpect(status().isNoContent());
+
+        mvc.perform(get("/api/users/me").session(targetSession))
+                .andExpect(status().isUnauthorized())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Unauthorized"))
+                .andExpect(jsonPath("$.status").value(401))
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(header().doesNotExist("Location"));
+
+        assertThat(targetSession.isInvalid()).isTrue();
+    }
+
     private void assertDeniedRequest(HttpMethod method, String path, MediaType accept,
                                      MockHttpSession session, int expectedStatus) throws Exception {
         if (method.equals(HttpMethod.DELETE)) {
@@ -479,9 +504,13 @@ class UserApiIntegrationTest {
     }
 
     private MockHttpSession oidcSession(String... authorityNames) {
+        return oidcSessionFor(SUBJECT, authorityNames);
+    }
+
+    private MockHttpSession oidcSessionFor(String subject, String... authorityNames) {
         Instant now = Instant.now();
         OidcIdToken idToken = new OidcIdToken("test-id-token", now, now.plusSeconds(300),
-                Map.of("iss", ISSUER, "sub", SUBJECT));
+                Map.of("iss", ISSUER, "sub", subject));
         var authorities = Arrays.stream(authorityNames).map(SimpleGrantedAuthority::new).toList();
         var principal = new DefaultOidcUser(authorities, idToken);
         var authentication = new OAuth2AuthenticationToken(principal, authorities, "google");
