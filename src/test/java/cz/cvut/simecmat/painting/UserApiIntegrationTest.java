@@ -4,6 +4,7 @@ import cz.cvut.simecmat.painting.user.Role;
 import cz.cvut.simecmat.painting.user.User;
 import cz.cvut.simecmat.painting.user.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -32,6 +33,8 @@ import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenResponse;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
+import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
@@ -65,6 +68,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -136,6 +140,125 @@ class UserApiIntegrationTest {
         MockHttpSession session = oidcSession("OIDC_USER", "ROLE_USER");
 
         assertDeniedRequest(method, path, MediaType.APPLICATION_JSON, session, 403);
+    }
+
+    @Test
+    void registrationUpgradesSessionUsingTrustedIdentity() throws Exception {
+        MockHttpSession session = logIn();
+        SecurityContext originalContext = (SecurityContext) session.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        assertThat(originalContext).isNotNull();
+        var originalAuthentication = (OAuth2AuthenticationToken) originalContext.getAuthentication();
+        assertThat(originalAuthentication).isNotNull();
+        var originalPrincipal = (OidcUser) originalAuthentication.getPrincipal();
+        List<String> authoritiesBefore = sessionAuthorities(session);
+        assertThat(authoritiesBefore).doesNotContain("ROLE_USER", "ROLE_ADMIN");
+        assertThat(originalPrincipal.getUserInfo()).isNotNull();
+
+        var registration = mvc.perform(post("/api/users").session(session).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"username":"alice","issuer":"https://untrusted.example",
+                                 "subject":"999999999999999999999","role":"ADMIN"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Location", "/api/users/me"))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.username").value("alice"))
+                .andExpect(jsonPath("$.role").value("USER"))
+                .andExpect(jsonPath("$.*", hasSize(2)))
+                .andReturn();
+
+        var users = userRepository.findAll();
+        assertThat(users).hasSize(1);
+        User saved = users.getFirst();
+        assertThat(saved.getUsername()).isEqualTo("alice");
+        assertThat(saved.getOidcIssuer()).isEqualTo(ISSUER);
+        assertThat(saved.getOidcSubject()).isEqualTo(SUBJECT);
+        assertThat(saved.getRole()).isEqualTo(Role.USER);
+
+        MockHttpSession upgradedSession = (MockHttpSession) registration.getRequest().getSession(false);
+        assertThat(upgradedSession).isNotNull();
+        SecurityContext updatedContext = (SecurityContext) upgradedSession.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        assertThat(updatedContext).isNotNull();
+        var updatedAuthentication = (OAuth2AuthenticationToken) updatedContext.getAuthentication();
+        assertThat(updatedAuthentication).isNotNull();
+        var updatedPrincipal = (OidcUser) updatedAuthentication.getPrincipal();
+        assertThat(updatedAuthentication.isAuthenticated()).isTrue();
+        assertThat(updatedAuthentication.getAuthorizedClientRegistrationId())
+                .isEqualTo(originalAuthentication.getAuthorizedClientRegistrationId());
+        assertThat(updatedPrincipal.getIdToken()).isEqualTo(originalPrincipal.getIdToken());
+        assertThat(updatedPrincipal.getUserInfo()).isEqualTo(originalPrincipal.getUserInfo());
+        assertThat(sessionAuthorities(upgradedSession))
+                .containsAll(authoritiesBefore).contains("ROLE_USER").doesNotContain("ROLE_ADMIN");
+
+        mvc.perform(get("/api/users/me").session(upgradedSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.username").value("alice"))
+                .andExpect(jsonPath("$.role").value("USER"));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("registrationFailures")
+    void rejectsRegistrationFailures(String name, String body, int expectedStatus) throws Exception {
+        saveUser("reserved", TARGET_SUBJECT, Role.USER);
+        MockHttpSession session = logIn();
+        List<UserSnapshot> usersBefore = userSnapshots();
+        List<String> authoritiesBefore = sessionAuthorities(session);
+        var registration = post("/api/users").session(session).with(csrf())
+                .contentType(MediaType.APPLICATION_JSON);
+        if (body != null) {
+            registration.content(body);
+        }
+
+        var result = mvc.perform(registration)
+                .andExpect(status().is(expectedStatus))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value(expectedStatus == 400 ? "Bad Request" : "Conflict"))
+                .andExpect(jsonPath("$.status").value(expectedStatus))
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(header().doesNotExist("Location"))
+                .andReturn();
+
+        assertThat(userSnapshots()).containsExactlyInAnyOrderElementsOf(usersBefore);
+        assertThat(session.isInvalid()).isFalse();
+        assertThat(sessionAuthorities((MockHttpSession) result.getRequest().getSession(false)))
+                .isEqualTo(authoritiesBefore);
+    }
+
+    private static Stream<Arguments> registrationFailures() {
+        return Stream.of(
+                arguments("blank username", "{\"username\":\"   \"}", 400),
+                arguments("malformed JSON", "{", 400),
+                arguments("missing body", null, 400),
+                arguments("reserved username", "{\"username\":\"reserved\"}", 409)
+        );
+    }
+
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void rejectsRepeatRegistration(Role role) throws Exception {
+        saveUser("alice", SUBJECT, role);
+        MockHttpSession session = logIn();
+        List<UserSnapshot> usersBefore = userSnapshots();
+        List<String> authoritiesBefore = sessionAuthorities(session);
+
+        var result = mvc.perform(post("/api/users").session(session).with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"username\":\"new-user\"}"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Conflict"))
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(header().doesNotExist("Location"))
+                .andReturn();
+
+        assertThat(userSnapshots()).containsExactlyInAnyOrderElementsOf(usersBefore);
+        assertThat(session.isInvalid()).isFalse();
+        assertThat(sessionAuthorities((MockHttpSession) result.getRequest().getSession(false)))
+                .isEqualTo(authoritiesBefore);
     }
 
     private void assertDeniedRequest(HttpMethod method, String path, MediaType accept,
@@ -249,7 +372,8 @@ class UserApiIntegrationTest {
                 .build());
         OidcIdToken idToken = new OidcIdToken("test-id-token", now, now.plusSeconds(300), claims);
         when(identityLoader.loadUser(any())).thenReturn(new DefaultOidcUser(
-                List.of(new SimpleGrantedAuthority("OIDC_USER")), idToken));
+                List.of(new SimpleGrantedAuthority("OIDC_USER")), idToken,
+                new OidcUserInfo(Map.of("sub", SUBJECT, "name", "Alice"))));
 
         var callback = mvc.perform(get("/login/oauth2/code/google").session(session)
                         .with(req -> {
