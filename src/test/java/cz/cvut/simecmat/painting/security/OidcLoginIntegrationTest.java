@@ -55,6 +55,8 @@ import static org.springframework.security.test.web.servlet.request.SecurityMock
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 
 @SpringJUnitWebConfig(OidcLoginIntegrationTest.TestConfig.class)
@@ -91,8 +93,9 @@ class OidcLoginIntegrationTest {
         assertThat(authentication.isAuthenticated()).isTrue();
 
         var logout = mvc.perform(post("/logout").session(session).with(csrf()))
-                .andExpect(status().is3xxRedirection())
-                .andExpect(redirectedUrl("/login?logout")).andReturn();
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""))
+                .andExpect(header().doesNotExist("Location")).andReturn();
 
         assertThat(session.isInvalid()).isTrue();
         assertThat(originalContext.getAuthentication()).isNull();
