@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -353,6 +354,63 @@ class UserApiIntegrationTest {
                 .andExpect(jsonPath("$.totalElements").value(3))
                 .andExpect(jsonPath("$.content", hasSize(1)))
                 .andExpect(jsonPath("$.content[0].username").value(bob.getUsername()));
+    }
+
+    @Test
+    void deletesRegularUser() throws Exception {
+        saveUser("admin", SUBJECT, Role.ADMIN);
+        List<UserSnapshot> adminBefore = userSnapshots();
+        User target = saveUser("target", TARGET_SUBJECT, Role.USER);
+        MockHttpSession session = oidcSession("OIDC_USER", "ROLE_ADMIN");
+
+        mvc.perform(delete("/api/users/{id}", target.getId()).session(session).with(csrf()))
+                .andExpect(status().isNoContent())
+                .andExpect(content().string(""))
+                .andExpect(header().doesNotExist("Location"));
+
+        assertThat(userRepository.existsById(target.getId())).isFalse();
+        assertThat(userSnapshots()).containsExactlyElementsOf(adminBefore);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "00000000-0000-0000-0000-000000000001, 404, Not Found",
+            "not-a-uuid, 400, Bad Request"
+    })
+    void rejectsMissingOrMalformedDeletionTarget(String id, int expectedStatus, String title) throws Exception {
+        saveUser("admin", SUBJECT, Role.ADMIN);
+        List<UserSnapshot> usersBefore = userSnapshots();
+        MockHttpSession session = oidcSession("OIDC_USER", "ROLE_ADMIN");
+
+        mvc.perform(delete("/api/users/{id}", id).session(session).with(csrf()))
+                .andExpect(status().is(expectedStatus))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value(title))
+                .andExpect(jsonPath("$.status").value(expectedStatus))
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(header().doesNotExist("Location"));
+
+        assertThat(userSnapshots()).containsExactlyInAnyOrderElementsOf(usersBefore);
+    }
+
+    @ParameterizedTest(name = "self deletion: {0}")
+    @ValueSource(booleans = {false, true})
+    void rejectsAdminDeletion(boolean self) throws Exception {
+        User admin = saveUser("admin", SUBJECT, Role.ADMIN);
+        User otherAdmin = saveUser("other-admin", TARGET_SUBJECT, Role.ADMIN);
+        List<UserSnapshot> usersBefore = userSnapshots();
+        MockHttpSession session = oidcSession("OIDC_USER", "ROLE_ADMIN");
+        UUID targetId = self ? admin.getId() : otherAdmin.getId();
+
+        mvc.perform(delete("/api/users/{id}", targetId).session(session).with(csrf()))
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Forbidden"))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(header().doesNotExist("Location"));
+
+        assertThat(userSnapshots()).containsExactlyInAnyOrderElementsOf(usersBefore);
     }
 
     private void assertDeniedRequest(HttpMethod method, String path, MediaType accept,
