@@ -140,6 +140,26 @@ class UserServiceTest {
         );
     }
 
+    @ParameterizedTest
+    @MethodSource("otherRegistrationIntegrityFailures")
+    void propagatesOtherRegistrationIntegrityFailures(DataIntegrityViolationException failure) {
+        when(userRepository.save(any(User.class))).thenThrow(failure);
+
+        assertThatThrownBy(() -> userService.registerOidcUser(
+                "https://google.com", "123456789012345678901", "alice"))
+                .isSameAs(failure);
+    }
+
+    private static Stream<DataIntegrityViolationException> otherRegistrationIntegrityFailures() {
+        return Stream.of(
+                new DataIntegrityViolationException("unknown constraint",
+                        new ConstraintViolationException("constraint failed", new SQLException(), "other_constraint")),
+                new DataIntegrityViolationException("unnamed constraint",
+                        new ConstraintViolationException("constraint failed", new SQLException(), null)),
+                new DataIntegrityViolationException("unrelated integrity failure")
+        );
+    }
+
     private static Stream<Arguments> invalidUsernames() {
         return Stream.of(
                 Arguments.of((String) null),
