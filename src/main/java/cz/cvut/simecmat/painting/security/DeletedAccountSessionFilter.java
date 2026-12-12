@@ -7,10 +7,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.jspecify.annotations.NullMarked;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.MediaType;
-import org.springframework.http.ProblemDetail;
-import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
-import org.springframework.http.server.ServletServerHttpResponse;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -28,12 +24,14 @@ import java.util.Objects;
 @NullMarked
 public class DeletedAccountSessionFilter extends OncePerRequestFilter {
     private final UserService userService;
-    private final JacksonJsonHttpMessageConverter jsonConverter = new JacksonJsonHttpMessageConverter();
+    private final SecurityErrorHandler securityErrorHandler;
     private final SecurityContextLogoutHandler logoutHandler = new SecurityContextLogoutHandler();
 
     public DeletedAccountSessionFilter(UserService userService,
-                                SecurityContextRepository securityContextRepository) {
+                                      SecurityContextRepository securityContextRepository,
+                                      SecurityErrorHandler securityErrorHandler) {
         this.userService = userService;
+        this.securityErrorHandler = securityErrorHandler;
         logoutHandler.setSecurityContextRepository(securityContextRepository);
     }
 
@@ -60,12 +58,8 @@ public class DeletedAccountSessionFilter extends OncePerRequestFilter {
 
             if (!accountExists) {
                 logoutHandler.logout(request, response, authentication);
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                        HttpStatus.UNAUTHORIZED, "The local user account no longer exists"
-                );
-                jsonConverter.write(problem, MediaType.APPLICATION_PROBLEM_JSON,
-                        new ServletServerHttpResponse(response));
+                securityErrorHandler.writeProblem(response, HttpStatus.UNAUTHORIZED,
+                        "The local user account no longer exists");
                 return;
             }
         }

@@ -34,7 +34,8 @@ public class SecurityConfig {
             HttpSecurity http,
             OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService,
             SecurityContextRepository securityContextRepository,
-            UserService userService
+            UserService userService,
+            SecurityErrorHandler securityErrorHandler
     ) {
         return http
                 .authorizeHttpRequests((authorize) -> authorize
@@ -48,8 +49,12 @@ public class SecurityConfig {
                 .securityContext(context -> context
                         .securityContextRepository(securityContextRepository)
                 )
+                .exceptionHandling(exceptions -> exceptions
+                        .accessDeniedHandler(securityErrorHandler)
+                )
                 .addFilterBefore(
-                        new DeletedAccountSessionFilter(userService, securityContextRepository),
+                        new DeletedAccountSessionFilter(userService, securityContextRepository,
+                                securityErrorHandler),
                         AuthorizationFilter.class
                 )
                 .oauth2Login(oauth -> oauth
@@ -62,6 +67,11 @@ public class SecurityConfig {
                 ))
                 .csrf(CsrfConfigurer::spa)
                 .build();
+    }
+
+    @Bean
+    SecurityErrorHandler securityErrorHandler() {
+        return new SecurityErrorHandler();
     }
 
     @Bean
