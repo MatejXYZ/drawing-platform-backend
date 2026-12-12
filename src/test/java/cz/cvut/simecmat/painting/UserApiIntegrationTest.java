@@ -319,6 +319,42 @@ class UserApiIntegrationTest {
                 .isEqualTo(authoritiesBefore);
     }
 
+    @Test
+    void listsUsers() throws Exception {
+        User alice = saveUser("alice", "123456789012345678903", Role.USER);
+        User bob = saveUser("bob", TARGET_SUBJECT, Role.USER);
+        User admin = saveUser("admin", SUBJECT, Role.ADMIN);
+        MockHttpSession session = oidcSession("OIDC_USER", "ROLE_ADMIN");
+
+        var firstPage = mvc.perform(get("/api/users?page=0&size=2").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.*", hasSize(4)))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content", hasSize(2)));
+
+        List<User> expected = List.of(admin, alice);
+        for (int i = 0; i < expected.size(); i++) {
+            User user = expected.get(i);
+            String entry = "$.content[" + i + "]";
+            firstPage.andExpect(jsonPath(entry + ".*", hasSize(4)))
+                    .andExpect(jsonPath(entry + ".id").value(user.getId().toString()))
+                    .andExpect(jsonPath(entry + ".username").value(user.getUsername()))
+                    .andExpect(jsonPath(entry + ".role").value(user.getRole().name()))
+                    .andExpect(jsonPath(entry + ".registeredAt").value(user.getRegisteredAt().toString()));
+        }
+
+        mvc.perform(get("/api/users?page=1&size=2").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(1))
+                .andExpect(jsonPath("$.size").value(2))
+                .andExpect(jsonPath("$.totalElements").value(3))
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].username").value(bob.getUsername()));
+    }
+
     private void assertDeniedRequest(HttpMethod method, String path, MediaType accept,
                                      MockHttpSession session, int expectedStatus) throws Exception {
         if (method.equals(HttpMethod.DELETE)) {
