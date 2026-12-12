@@ -1,0 +1,863 @@
+openapi: 3.1.0
+info:
+  title: Painting History Server API
+  version: 0.1.0
+  description: >-
+    REST API for creating, publishing, forking, viewing, and administering
+    versioned paintings. Authentication is established through Google OIDC and
+    maintained by a server-side HTTP session.
+
+servers:
+  - url: http://localhost:8080
+
+tags:
+  - name: Users
+  - name: Paintings
+  - name: Strokes
+  - name: Likes
+  - name: Administration
+
+paths:
+  /api/users:
+    post:
+      tags: [Users]
+      summary: Complete first-login registration
+      description: >-
+        Creates the local user after OIDC authentication by assigning a unique username.
+        The external identity comes from the authenticated session. Successful
+        registration grants the session the USER role.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: Local user created.
+          headers:
+            Location:
+              description: URL of the current user's account.
+              schema:
+                type: string
+                format: uri-reference
+                example: /api/users/me
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409':
+          $ref: '#/components/responses/Conflict'
+    get:
+      tags: [Administration]
+      summary: List registered users
+      description: Requires the ADMIN role. Users are sorted by username ascending unless sort is supplied.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+        - $ref: '#/components/parameters/UserSort'
+      responses:
+        '200':
+          description: Paginated users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPageResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/users/me:
+    get:
+      tags: [Users]
+      summary: Get the current local user
+      description: >-
+        Requires the USER or ADMIN role. An OIDC-authenticated caller who has not
+        completed local registration receives 403.
+      security:
+        - sessionCookie: []
+      responses:
+        '200':
+          description: Current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/users/me/paintings:
+    get:
+      tags: [Paintings]
+      summary: List the current user's private paintings
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Paginated private paintings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DraftPageResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+
+  /api/users/{userId}:
+    delete:
+      tags: [Administration]
+      summary: Delete a user
+      description: >-
+        Requires the ADMIN role. Only accounts with the USER role can be deleted.
+        Deleting an ADMIN account, including the caller's own account, is forbidden.
+        Deletes the user and data affected by the defined cascade rules.
+        Sessions of the deleted account lose application access on subsequent requests.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/UserId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: User deleted.
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /logout:
+    post:
+      tags: [Users]
+      summary: Terminate the current session
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Session terminated.
+        '403': { $ref: '#/components/responses/Forbidden' }
+
+  /api/paintings:
+    post:
+      tags: [Paintings]
+      summary: Create a blank private painting
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '201':
+          description: Painting created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaintingResponse'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    get:
+      tags: [Paintings]
+      summary: List published paintings
+      description: Returns published painting summaries, ordered by publication date descending.
+      parameters:
+        - name: authorId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Only paintings by this author.
+        - name: ancestorId
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
+          description: Only paintings derived from this ancestor.
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Paginated published paintings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaintingPageResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+
+  /api/paintings/{paintingId}:
+    get:
+      tags: [Paintings]
+      summary: Get painting metadata
+      security:
+        - {}
+        - sessionCookie: []
+      description: Public for published paintings and available to the owner for a private painting.
+      parameters:
+        - $ref: '#/components/parameters/PaintingId'
+      responses:
+        '200':
+          description: Painting metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaintingResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      tags: [Paintings]
+      summary: Delete a painting
+      description: Owners may delete their private paintings; administrators may delete published paintings.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PaintingId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Painting deleted.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/paintings/{paintingId}/strokes:
+    post:
+      tags: [Strokes]
+      summary: Append a stroke to a private painting
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PaintingId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppendStrokeRequest'
+      responses:
+        '201':
+          description: Stroke appended.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StrokeResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    get:
+      tags: [Strokes]
+      summary: Get reconstructed stroke history
+      security:
+        - {}
+        - sessionCookie: []
+      description: >-
+        Returns strokes in logical position order across the complete ancestry.
+        afterPosition acts as a cursor; 0 means from the beginning.
+      parameters:
+        - $ref: '#/components/parameters/PaintingId'
+        - name: afterPosition
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: Return strokes with a logical position greater than this value.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 2000
+            default: 500
+      responses:
+        '200':
+          description: A segment of reconstructed stroke history.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StrokePageResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/paintings/{paintingId}/thumbnail:
+    get:
+      tags: [Paintings]
+      summary: Get the painting thumbnail
+      security:
+        - {}
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PaintingId'
+      responses:
+        '200':
+          description: PNG thumbnail.
+          content:
+            image/png:
+              schema:
+                type: string
+                format: binary
+        '404': { $ref: '#/components/responses/NotFound' }
+    put:
+      tags: [Paintings]
+      summary: Replace the thumbnail of a private painting
+      description: The PNG is generated by the frontend from the canvas and stored by the server.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PaintingId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          image/png:
+            schema:
+              type: string
+              format: binary
+      responses:
+        '204':
+          description: Thumbnail stored.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '413': { $ref: '#/components/responses/PayloadTooLarge' }
+        '415': { $ref: '#/components/responses/UnsupportedMediaType' }
+
+  /api/paintings/{paintingId}/publish:
+    post:
+      tags: [Paintings]
+      summary: Publish a private painting
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PaintingId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '200':
+          description: Published painting.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaintingResponse'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/paintings/{paintingId}/forks:
+    post:
+      tags: [Paintings]
+      summary: Fork a published painting
+      description: Creates a new private painting owned by the authenticated user.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PaintingId'
+        - $ref: '#/components/parameters/CsrfToken'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ForkPaintingRequest'
+      responses:
+        '201':
+          description: Fork created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaintingResponse'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+  /api/paintings/{paintingId}/ancestors:
+    get:
+      tags: [Paintings]
+      summary: Get painting ancestry
+      security:
+        - {}
+        - sessionCookie: []
+      description: Returns ancestors ordered from the direct parent to the root painting.
+      parameters:
+        - $ref: '#/components/parameters/PaintingId'
+      responses:
+        '200':
+          description: Ordered ancestors. Empty for a root painting.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AncestorPainting'
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/paintings/{paintingId}/descendants:
+    get:
+      tags: [Paintings]
+      summary: Get descendant fork tree
+      security:
+        - {}
+        - sessionCookie: []
+      description: Private descendants are not exposed to users other than their owner.
+      parameters:
+        - $ref: '#/components/parameters/PaintingId'
+      responses:
+        '200':
+          description: Recursive tree of visible descendants. Empty when none exist.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DescendantPainting'
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /api/paintings/{paintingId}/likes/me:
+    put:
+      tags: [Likes]
+      summary: Like a published painting
+      description: Idempotent. Repeating the request leaves the painting liked.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PaintingId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Painting is liked by the current user.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+    delete:
+      tags: [Likes]
+      summary: Remove the current user's like
+      description: Idempotent. Removing a nonexistent like still succeeds.
+      security:
+        - sessionCookie: []
+      parameters:
+        - $ref: '#/components/parameters/PaintingId'
+        - $ref: '#/components/parameters/CsrfToken'
+      responses:
+        '204':
+          description: Painting is not liked by the current user.
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+      description: >-
+        Server-side HTTP session established after OIDC authentication.
+        OIDC tokens remain on the backend.
+
+  parameters:
+    PaintingId:
+      name: paintingId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    UserId:
+      name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    Page:
+      name: page
+      in: query
+      required: false
+      description: >-
+        Zero-based page index. Negative values are treated as 0.
+        Missing or non-numeric values use 0.
+      schema:
+        type: integer
+        default: 0
+
+    Size:
+      name: size
+      in: query
+      required: false
+      description: >-
+        Requested page size. Values above 100 are capped at 100.
+        Missing or non-numeric values and values below 1 use the default of 20.
+      schema:
+        type: integer
+        default: 20
+
+    UserSort:
+      name: sort
+      in: query
+      required: false
+      description: >-
+        Sort order in property,direction form, for example username,asc or
+        registeredAt,desc. Repeat the parameter to specify multiple sort orders.
+        The default is username ascending.
+      style: form
+      explode: true
+      schema:
+        type: array
+        items:
+          type: string
+        default: ['username,asc']
+
+    CsrfToken:
+      name: X-XSRF-TOKEN
+      in: header
+      required: true
+      schema:
+        type: string
+      description: CSRF token obtained from the XSRF-TOKEN cookie.
+
+  responses:
+    BadRequest:
+      description: Invalid request data or parameters.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Unauthorized:
+      description: Authentication is required.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Forbidden:
+      description: The authenticated caller is not allowed to perform this operation, or CSRF validation failed.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    NotFound:
+      description: The resource does not exist or is not visible to the caller.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    Conflict:
+      description: The request conflicts with the current state of the resource.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    PayloadTooLarge:
+      description: Uploaded thumbnail exceeds the configured size limit.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+    UnsupportedMediaType:
+      description: Thumbnail must be supplied as image/png.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/ProblemDetail'
+
+  schemas:
+    Role:
+      type: string
+      enum: [USER, ADMIN]
+
+    UserSummary:
+      type: object
+      required: [id, username]
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+          maxLength: 100
+
+    UserResponse:
+      type: object
+      required: [username, role]
+      properties:
+        username:
+          type: string
+          maxLength: 100
+        role:
+          $ref: '#/components/schemas/Role'
+
+    AdminUserResponse:
+      allOf:
+        - $ref: '#/components/schemas/UserSummary'
+        - type: object
+          required: [role, registeredAt]
+          properties:
+            role:
+              $ref: '#/components/schemas/Role'
+            registeredAt:
+              type: [string, 'null']
+              format: date-time
+              description: Registration timestamp, or null when the historical value is unknown.
+
+    CreateUserRequest:
+      type: object
+      required: [username]
+      description: Only username is used. Additional properties are ignored.
+      additionalProperties: true
+      properties:
+        username:
+          type: string
+          description: Must not be blank. Limited to 100 UTF-16 code units.
+          minLength: 1
+          maxLength: 100
+
+    UserPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/AdminUserResponse'
+
+    PaintingSummary:
+      type: object
+      required: [id, author, publishedAt, likeCount, thumbnailUrl]
+      properties:
+        id:
+          type: string
+          format: uuid
+        author:
+          $ref: '#/components/schemas/UserSummary'
+        publishedAt:
+          type: string
+          format: date-time
+        likeCount:
+          type: integer
+          minimum: 0
+        thumbnailUrl:
+          type: string
+          format: uri-reference
+
+    DraftSummary:
+      type: object
+      required: [id, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        thumbnailUrl:
+          type: [string, 'null']
+          format: uri-reference
+
+    PaintingResponse:
+      type: object
+      required: [id, author, createdAt, publishedAt, likeCount]
+      properties:
+        id:
+          type: string
+          format: uuid
+        author:
+          $ref: '#/components/schemas/UserSummary'
+        createdAt:
+          type: string
+          format: date-time
+        publishedAt:
+          type: [string, 'null']
+          format: date-time
+        likeCount:
+          type: integer
+          minimum: 0
+        thumbnailUrl:
+          type: [string, 'null']
+          format: uri-reference
+
+    PaintingPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/PaintingSummary'
+
+    DraftPageResponse:
+      allOf:
+        - $ref: '#/components/schemas/PageMetadata'
+        - type: object
+          required: [content]
+          properties:
+            content:
+              type: array
+              items:
+                $ref: '#/components/schemas/DraftSummary'
+
+    PageMetadata:
+      type: object
+      required: [page, size, totalElements]
+      properties:
+        page:
+          type: integer
+          minimum: 0
+        size:
+          type: integer
+          minimum: 1
+        totalElements:
+          type: integer
+          minimum: 0
+
+    Point:
+      type: object
+      required: [x, y]
+      additionalProperties: false
+      properties:
+        x:
+          type: number
+        y:
+          type: number
+
+    AppendStrokeRequest:
+      type: object
+      required: [color, opacity, coordinates]
+      additionalProperties: false
+      properties:
+        color:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+          example: '#FF0000'
+        opacity:
+          type: number
+          minimum: 0
+          maximum: 1
+        coordinates:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Point'
+
+    StrokeResponse:
+      type: object
+      required: [id, position, color, opacity, coordinates]
+      properties:
+        id:
+          type: string
+          format: uuid
+        position:
+          type: integer
+          minimum: 1
+        color:
+          type: string
+          pattern: '^#[0-9A-Fa-f]{6}$'
+        opacity:
+          type: number
+          minimum: 0
+          maximum: 1
+        coordinates:
+          type: array
+          items:
+            $ref: '#/components/schemas/Point'
+
+    StrokePageResponse:
+      type: object
+      required: [strokes, nextAfterPosition]
+      properties:
+        strokes:
+          type: array
+          items:
+            $ref: '#/components/schemas/StrokeResponse'
+        nextAfterPosition:
+          type: [integer, 'null']
+          minimum: 0
+          description: Cursor for the next request; null when the current history has been fully returned.
+
+    ForkPaintingRequest:
+      type: object
+      required: [position]
+      additionalProperties: false
+      properties:
+        position:
+          type: integer
+          minimum: 0
+          description: Last logical stroke position inherited from the source; 0 represents the blank state.
+
+    AncestorPainting:
+      type: object
+      required: [id, author, forkPoint]
+      properties:
+        id:
+          type: string
+          format: uuid
+        author:
+          $ref: '#/components/schemas/UserSummary'
+        forkPoint:
+          type: integer
+          minimum: 0
+          description: Last logical stroke position inherited from this ancestor on the path to the requested painting.
+
+    DescendantPainting:
+      type: object
+      required: [id, author, forkPoint, children]
+      properties:
+        id:
+          type: string
+          format: uuid
+        author:
+          $ref: '#/components/schemas/UserSummary'
+        forkPoint:
+          type: integer
+          minimum: 0
+          description: Position at which this painting forks from its parent.
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/DescendantPainting'
+
+    ProblemDetail:
+      type: object
+      description: RFC 9457 Problem Details response.
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          description: Stable identifier for the problem type.
+        title:
+          type: string
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri-reference
