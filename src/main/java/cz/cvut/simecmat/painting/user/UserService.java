@@ -1,5 +1,6 @@
 package cz.cvut.simecmat.painting.user;
 
+import cz.cvut.simecmat.painting.error.ResourceNotFoundException;
 import cz.cvut.simecmat.painting.user.exceptions.InvalidUsernameException;
 import cz.cvut.simecmat.painting.user.exceptions.UserAlreadyRegisteredException;
 import cz.cvut.simecmat.painting.user.exceptions.UserNotFoundException;
@@ -9,6 +10,7 @@ import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -33,6 +35,18 @@ public class UserService {
 
     public Page<User> getUsers(Pageable pageable) {
         return userRepository.findAll(pageable);
+    }
+
+    @Transactional
+    public void deleteUser(UUID id) {
+        User user = userRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        if (user.getRole() == Role.ADMIN) {
+            throw new AccessDeniedException("Administrator accounts cannot be deleted");
+        }
+
+        userRepository.delete(user);
     }
 
     @Transactional

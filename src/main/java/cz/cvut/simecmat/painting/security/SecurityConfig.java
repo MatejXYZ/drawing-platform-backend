@@ -14,6 +14,7 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.AuthorizationFilter;
 import org.springframework.security.web.context.DelegatingSecurityContextRepository;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
@@ -30,7 +31,8 @@ public class SecurityConfig {
     SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             OAuth2UserService<OidcUserRequest, OidcUser> oidcUserService,
-            SecurityContextRepository securityContextRepository
+            SecurityContextRepository securityContextRepository,
+            UserService userService
     ) {
         return http
                 .authorizeHttpRequests((authorize) -> authorize
@@ -43,6 +45,10 @@ public class SecurityConfig {
                 )
                 .securityContext(context -> context
                         .securityContextRepository(securityContextRepository)
+                )
+                .addFilterBefore(
+                        new DeletedAccountSessionFilter(userService, securityContextRepository),
+                        AuthorizationFilter.class
                 )
                 .oauth2Login(oauth -> oauth
                         .userInfoEndpoint(userInfo ->

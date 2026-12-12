@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.net.URI;
 import java.util.Objects;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/users")
@@ -36,6 +37,12 @@ public class UserController {
         return PageResponse.from(
             userService.getUsers(pageable).map(AdminUserResponse::from)
         );
+    }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteUser(@PathVariable UUID id) {
+        userService.deleteUser(id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/me")
