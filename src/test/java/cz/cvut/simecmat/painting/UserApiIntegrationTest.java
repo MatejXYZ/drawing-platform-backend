@@ -1,0 +1,326 @@
+package cz.cvut.simecmat.painting;
+
+import cz.cvut.simecmat.painting.user.Role;
+import cz.cvut.simecmat.painting.user.User;
+import cz.cvut.simecmat.painting.user.UserRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContext;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient;
+import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest;
+import org.springframework.security.oauth2.client.oidc.userinfo.OidcUserService;
+import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
+import org.springframework.security.oauth2.client.registration.ClientRegistration;
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository;
+import org.springframework.security.oauth2.client.registration.InMemoryClientRegistrationRepository;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.OAuth2AccessToken;
+import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenResponse;
+import org.springframework.security.oauth2.core.oidc.OidcIdToken;
+import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtDecoderFactory;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.context.WebApplicationContext;
+import org.springframework.web.util.UriComponentsBuilder;
+import org.springframework.web.util.UriUtils;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.hasSize;
+import static org.junit.jupiter.params.provider.Arguments.arguments;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.reset;
+import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
+import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+@SpringBootTest(properties = {
+        "spring.security.oauth2.client.registration.google.client-id=test-client",
+        "spring.security.oauth2.client.registration.google.client-secret=test-secret"
+})
+@Import({TestcontainersConfiguration.class, UserApiIntegrationTest.OidcTestConfiguration.class})
+class UserApiIntegrationTest {
+    private static final String ISSUER = "https://google.com";
+    private static final String SUBJECT = "123456789012345678901";
+    private static final String TARGET_SUBJECT = "123456789012345678902";
+
+    @Autowired
+    private WebApplicationContext context;
+    @Autowired
+    private UserRepository userRepository;
+    @Autowired
+    private OAuth2AccessTokenResponseClient<OAuth2AuthorizationCodeGrantRequest> tokenClient;
+    @Autowired
+    private JwtDecoder jwtDecoder;
+    @MockitoBean(name = "oidcIdentityLoader")
+    private OidcUserService identityLoader;
+
+    private MockMvc mvc;
+
+    @BeforeEach
+    void setUp() {
+        userRepository.deleteAll();
+        reset(tokenClient, jwtDecoder);
+        mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void currentUserPersistsAcrossRequests(Role role) throws Exception {
+        saveUser("alice", SUBJECT, role);
+        MockHttpSession session = logIn();
+
+        mvc.perform(get("/api/users/me").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.username").value("alice"))
+                .andExpect(jsonPath("$.role").value(role.name()))
+                .andExpect(jsonPath("$.*", hasSize(2)));
+    }
+
+    @ParameterizedTest(name = "{0} {1}, Accept {2}")
+    @MethodSource("anonymousRequests")
+    void rejectsAnonymousRequests(HttpMethod method, String path, MediaType accept) throws Exception {
+        assertDeniedRequest(method, path, accept, null, 401);
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @MethodSource("pendingUserRequests")
+    void rejectsPendingUserRequests(HttpMethod method, String path) throws Exception {
+        MockHttpSession session = oidcSession("OIDC_USER");
+
+        assertDeniedRequest(method, path, MediaType.APPLICATION_JSON, session, 403);
+    }
+
+    @ParameterizedTest(name = "{0} {1}")
+    @MethodSource("regularUserAdminRequests")
+    void rejectsRegularUserAdminRequests(HttpMethod method, String path) throws Exception {
+        saveUser("alice", SUBJECT, Role.USER);
+        MockHttpSession session = oidcSession("OIDC_USER", "ROLE_USER");
+
+        assertDeniedRequest(method, path, MediaType.APPLICATION_JSON, session, 403);
+    }
+
+    private void assertDeniedRequest(HttpMethod method, String path, MediaType accept,
+                                     MockHttpSession session, int expectedStatus) throws Exception {
+        if (method.equals(HttpMethod.DELETE)) {
+            User target = saveUser("target", TARGET_SUBJECT, Role.USER);
+            path = path.replace("{id}", target.getId().toString());
+        }
+        List<UserSnapshot> usersBefore = userSnapshots();
+        List<String> authoritiesBefore = sessionAuthorities(session);
+
+        MockHttpServletRequestBuilder apiRequest = request(method, path).accept(accept);
+        if (session != null) {
+            apiRequest.session(session);
+        }
+        if (method.equals(HttpMethod.POST)) {
+            apiRequest.contentType(MediaType.APPLICATION_JSON).content("{\"username\":\"new-user\"}");
+        }
+        boolean writeRequest = method.equals(HttpMethod.POST) || method.equals(HttpMethod.DELETE);
+        if (writeRequest) {
+            apiRequest.with(csrf());
+        }
+
+        var result = mvc.perform(apiRequest)
+                .andExpect(status().is(expectedStatus))
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value(expectedStatus == 401 ? "Unauthorized" : "Forbidden"))
+                .andExpect(jsonPath("$.status").value(expectedStatus))
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(header().doesNotExist("Location"))
+                .andReturn();
+
+        if (writeRequest) {
+            assertThat(userSnapshots()).containsExactlyInAnyOrderElementsOf(usersBefore);
+            MockHttpSession resultingSession = (MockHttpSession) result.getRequest().getSession(false);
+            assertThat(sessionAuthorities(resultingSession)).isEqualTo(authoritiesBefore);
+        }
+    }
+
+    private static Stream<Arguments> anonymousRequests() {
+        return Stream.of(
+                arguments(HttpMethod.GET, "/api/users/me", MediaType.APPLICATION_JSON),
+                arguments(HttpMethod.GET, "/api/users", MediaType.APPLICATION_JSON),
+                arguments(HttpMethod.POST, "/api/users", MediaType.APPLICATION_JSON),
+                arguments(HttpMethod.DELETE, "/api/users/{id}", MediaType.APPLICATION_JSON),
+                arguments(HttpMethod.GET, "/api/users/me", MediaType.TEXT_HTML),
+                arguments(HttpMethod.GET, "/api/users", MediaType.TEXT_HTML),
+                arguments(HttpMethod.POST, "/api/users", MediaType.TEXT_HTML),
+                arguments(HttpMethod.DELETE, "/api/users/{id}", MediaType.TEXT_HTML)
+        );
+    }
+
+    private static Stream<Arguments> pendingUserRequests() {
+        return Stream.of(
+                arguments(HttpMethod.GET, "/api/users/me"),
+                arguments(HttpMethod.GET, "/api/users"),
+                arguments(HttpMethod.DELETE, "/api/users/{id}")
+        );
+    }
+
+    private static Stream<Arguments> regularUserAdminRequests() {
+        return Stream.of(
+                arguments(HttpMethod.GET, "/api/users"),
+                arguments(HttpMethod.DELETE, "/api/users/{id}")
+        );
+    }
+
+    private MockHttpSession oidcSession(String... authorityNames) {
+        Instant now = Instant.now();
+        OidcIdToken idToken = new OidcIdToken("test-id-token", now, now.plusSeconds(300),
+                Map.of("iss", ISSUER, "sub", SUBJECT));
+        var authorities = Arrays.stream(authorityNames).map(SimpleGrantedAuthority::new).toList();
+        var principal = new DefaultOidcUser(authorities, idToken);
+        var authentication = new OAuth2AuthenticationToken(principal, authorities, "google");
+        SecurityContext securityContext = SecurityContextHolder.createEmptyContext();
+        securityContext.setAuthentication(authentication);
+        MockHttpSession session = new MockHttpSession(context.getServletContext());
+        session.setAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY,
+                securityContext);
+        return session;
+    }
+
+    private User saveUser(String username, String subject, Role role) {
+        User user = new User(username, ISSUER, subject);
+        user.setRole(role);
+        return userRepository.saveAndFlush(user);
+    }
+
+    private MockHttpSession logIn() throws Exception {
+        var start = mvc.perform(get("/oauth2/authorization/google"))
+                .andExpect(status().is3xxRedirection()).andReturn();
+        MockHttpSession session = (MockHttpSession) start.getRequest().getSession(false);
+        assertThat(session).isNotNull();
+        String redirectUrl = start.getResponse().getRedirectedUrl();
+        assertThat(redirectUrl).isNotNull();
+        var parameters = UriComponentsBuilder.fromUriString(redirectUrl).build().getQueryParams();
+        String nonce = parameters.getFirst("nonce");
+        String state = parameters.getFirst("state");
+        assertThat(nonce).isNotNull();
+        assertThat(state).isNotNull();
+
+        Instant now = Instant.now();
+        Map<String, Object> claims = Map.of(
+                "iss", ISSUER, "sub", SUBJECT, "aud", List.of("test-client"),
+                "nonce", UriUtils.decode(nonce, StandardCharsets.UTF_8));
+        Jwt jwt = new Jwt("test-id-token", now, now.plusSeconds(300), Map.of("alg", "RS256"), claims);
+        when(jwtDecoder.decode("test-id-token")).thenReturn(jwt);
+        when(tokenClient.getTokenResponse(any())).thenReturn(OAuth2AccessTokenResponse
+                .withToken("test-access-token").tokenType(OAuth2AccessToken.TokenType.BEARER)
+                .scopes(Set.of("openid")).additionalParameters(Map.of("id_token", "test-id-token"))
+                .build());
+        OidcIdToken idToken = new OidcIdToken("test-id-token", now, now.plusSeconds(300), claims);
+        when(identityLoader.loadUser(any())).thenReturn(new DefaultOidcUser(
+                List.of(new SimpleGrantedAuthority("OIDC_USER")), idToken));
+
+        var callback = mvc.perform(get("/login/oauth2/code/google").session(session)
+                        .with(req -> {
+                            req.setRequestedSessionId(session.getId());
+                            req.setRequestedSessionIdValid(true);
+                            req.setRequestedSessionIdFromCookie(true);
+                            return req;
+                        })
+                        .param("code", "test-code")
+                        .param("state", UriUtils.decode(state, StandardCharsets.UTF_8)))
+                .andExpect(status().is3xxRedirection()).andReturn();
+
+        MockHttpSession authenticatedSession = (MockHttpSession) callback.getRequest().getSession(false);
+        assertThat(authenticatedSession).isNotNull();
+        return authenticatedSession;
+    }
+
+    private List<UserSnapshot> userSnapshots() {
+        return userRepository.findAll().stream().map(user -> new UserSnapshot(
+                user.getId(), user.getUsername(), user.getRole(), user.getOidcIssuer(),
+                user.getOidcSubject(), user.getRegisteredAt()
+        )).toList();
+    }
+
+    private List<String> sessionAuthorities(MockHttpSession session) {
+        if (session == null) {
+            return List.of();
+        }
+        SecurityContext securityContext = (SecurityContext) session.getAttribute(
+                HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY);
+        Authentication authentication = securityContext == null ? null : securityContext.getAuthentication();
+        if (authentication == null) {
+            return List.of();
+        }
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(Objects::nonNull)
+                .sorted()
+                .toList();
+    }
+
+    private record UserSnapshot(UUID id, String username, Role role, String issuer,
+                                String subject, Instant registeredAt) {
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class OidcTestConfiguration {
+        @Bean
+        ClientRegistrationRepository clientRegistrationRepository() {
+            return new InMemoryClientRegistrationRepository(ClientRegistration.withRegistrationId("google")
+                    .clientId("test-client").clientSecret("test-secret")
+                    .authorizationGrantType(AuthorizationGrantType.AUTHORIZATION_CODE)
+                    .redirectUri("{baseUrl}/login/oauth2/code/{registrationId}")
+                    .scope("openid").authorizationUri(ISSUER + "/authorize")
+                    .tokenUri(ISSUER + "/token").jwkSetUri(ISSUER + "/jwks")
+                    .issuerUri(ISSUER).userNameAttributeName("sub").clientName("Test Google").build());
+        }
+
+        @Bean
+        OAuth2AccessTokenResponseClient<OAuth2AuthorizationCodeGrantRequest> tokenClient() {
+            return mock();
+        }
+
+        @Bean
+        JwtDecoder jwtDecoder() {
+            return mock();
+        }
+
+        @Bean
+        JwtDecoderFactory<ClientRegistration> jwtDecoderFactory(JwtDecoder decoder) {
+            return _ -> decoder;
+        }
+    }
+}
