@@ -25,7 +25,7 @@ public class SecurityService {
         this.securityContextRepository = securityContextRepository;
     }
 
-    public void updateSecurityContextRole(
+    public void updateAndSaveAuthentication(
             User user,
             HttpServletRequest request,
             HttpServletResponse response

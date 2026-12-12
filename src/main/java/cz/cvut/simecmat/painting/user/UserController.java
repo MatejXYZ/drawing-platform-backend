@@ -69,7 +69,7 @@ public class UserController {
                 registration.username()
         );
 
-        securityService.updateSecurityContextRole(user, request, response);
+        securityService.updateAndSaveAuthentication(user, request, response);
 
         return ResponseEntity.created(URI.create("/api/users/me"))
                 .body(UserResponse.from(user));
