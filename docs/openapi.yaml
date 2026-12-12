@@ -844,12 +844,13 @@ components:
     ProblemDetail:
       type: object
       description: RFC 9457 Problem Details response.
-      required: [type, title, status]
+      required: [title, status]
       properties:
         type:
           type: string
           format: uri-reference
-          description: Stable identifier for the problem type.
+          default: about:blank
+          description: Identifies the problem type. When omitted, the type is about:blank.
         title:
           type: string
         status:
