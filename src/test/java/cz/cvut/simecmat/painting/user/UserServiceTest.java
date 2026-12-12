@@ -2,6 +2,7 @@ package cz.cvut.simecmat.painting.user;
 
 import cz.cvut.simecmat.painting.user.exceptions.UserAlreadyRegisteredException;
 import cz.cvut.simecmat.painting.user.exceptions.UsernameAlreadyExistsException;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -11,12 +12,15 @@ import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
 
+import java.sql.SQLException;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -111,6 +115,29 @@ class UserServiceTest {
         verify(userRepository).save(userCaptor.capture());
         assertThat(userCaptor.getValue().getUsername()).isEqualTo(username);
         assertThat(registeredUser).isSameAs(userCaptor.getValue());
+    }
+
+    @ParameterizedTest
+    @MethodSource("knownRegistrationConstraints")
+    void translatesDatabaseUniquenessErrorsToApplicationExceptions(String constraintName,
+                                                 Class<? extends RuntimeException> expectedException) {
+        var constraint = new ConstraintViolationException(
+                "duplicate registration", new SQLException(), constraintName);
+        var failure = new DataIntegrityViolationException(
+                "insert failed", new RuntimeException(constraint));
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        doThrow(failure).when(userRepository).flush();
+
+        assertThatThrownBy(() -> userService.registerOidcUser(
+                "https://google.com", "123456789012345678901", "alice"))
+                .isInstanceOf(expectedException);
+    }
+
+    private static Stream<Arguments> knownRegistrationConstraints() {
+        return Stream.of(
+                Arguments.of("uq_user_username", UsernameAlreadyExistsException.class),
+                Arguments.of("uq_user_oidc_identity", UserAlreadyRegisteredException.class)
+        );
     }
 
     private static Stream<Arguments> invalidUsernames() {
