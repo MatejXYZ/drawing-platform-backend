@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -68,6 +69,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -251,6 +253,62 @@ class UserApiIntegrationTest {
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.title").value("Conflict"))
                 .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(header().doesNotExist("Location"))
+                .andReturn();
+
+        assertThat(userSnapshots()).containsExactlyInAnyOrderElementsOf(usersBefore);
+        assertThat(session.isInvalid()).isFalse();
+        assertThat(sessionAuthorities((MockHttpSession) result.getRequest().getSession(false)))
+                .isEqualTo(authoritiesBefore);
+    }
+
+    @ParameterizedTest(name = "CSRF token: {0}")
+    @ValueSource(strings = {"missing", "invalid"})
+    void rejectsRegistrationWithoutValidCsrf(String token) throws Exception {
+        MockHttpSession session = oidcSession("OIDC_USER");
+        List<UserSnapshot> usersBefore = userSnapshots();
+        List<String> authoritiesBefore = sessionAuthorities(session);
+        var registration = post("/api/users").session(session)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"username\":\"alice\"}");
+        if (token.equals("invalid")) {
+            registration.with(csrf().useInvalidToken());
+        }
+
+        var result = mvc.perform(registration)
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Forbidden"))
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.detail").isNotEmpty())
+                .andExpect(header().doesNotExist("Location"))
+                .andReturn();
+
+        assertThat(userSnapshots()).containsExactlyInAnyOrderElementsOf(usersBefore);
+        assertThat(session.isInvalid()).isFalse();
+        assertThat(sessionAuthorities((MockHttpSession) result.getRequest().getSession(false)))
+                .isEqualTo(authoritiesBefore);
+    }
+
+    @ParameterizedTest(name = "CSRF token: {0}")
+    @ValueSource(strings = {"missing", "invalid"})
+    void rejectsDeletionWithoutValidCsrf(String token) throws Exception {
+        saveUser("admin", SUBJECT, Role.ADMIN);
+        User target = saveUser("target", TARGET_SUBJECT, Role.USER);
+        MockHttpSession session = oidcSession("OIDC_USER", "ROLE_ADMIN");
+        List<UserSnapshot> usersBefore = userSnapshots();
+        List<String> authoritiesBefore = sessionAuthorities(session);
+        var deletion = delete("/api/users/{id}", target.getId()).session(session);
+        if (token.equals("invalid")) {
+            deletion.with(csrf().useInvalidToken());
+        }
+
+        var result = mvc.perform(deletion)
+                .andExpect(status().isForbidden())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.title").value("Forbidden"))
+                .andExpect(jsonPath("$.status").value(403))
                 .andExpect(jsonPath("$.detail").isNotEmpty())
                 .andExpect(header().doesNotExist("Location"))
                 .andReturn();
