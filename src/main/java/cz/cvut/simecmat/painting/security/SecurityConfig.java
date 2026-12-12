@@ -16,11 +16,14 @@ import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.oidc.user.OidcUser;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.DelegatingAuthenticationEntryPoint;
+import org.springframework.security.web.authentication.LoginUrlAuthenticationEntryPoint;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.context.DelegatingSecurityContextRepository;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.security.web.context.RequestAttributeSecurityContextRepository;
 import org.springframework.security.web.context.SecurityContextRepository;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 
 import java.util.HashSet;
 import java.util.Objects;
@@ -37,6 +40,16 @@ public class SecurityConfig {
             UserService userService,
             SecurityErrorHandler securityErrorHandler
     ) {
+        var authenticationEntryPoint = DelegatingAuthenticationEntryPoint.builder()
+                .addEntryPointFor(
+                    securityErrorHandler,
+                    PathPatternRequestMatcher.withDefaults().matcher("/api/**")
+                )
+                .defaultEntryPoint(
+                    new LoginUrlAuthenticationEntryPoint("/login")
+                )
+                .build();
+
         return http
                 .authorizeHttpRequests((authorize) -> authorize
                         .requestMatchers(HttpMethod.GET, "/api/paintings","/api/paintings/**").permitAll()
@@ -50,6 +63,7 @@ public class SecurityConfig {
                         .securityContextRepository(securityContextRepository)
                 )
                 .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(authenticationEntryPoint)
                         .accessDeniedHandler(securityErrorHandler)
                 )
                 .addFilterBefore(
