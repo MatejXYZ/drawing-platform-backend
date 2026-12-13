@@ -29,7 +29,8 @@ public class PaintingService {
         for (Painting painting : paintingRepository.findByOwner_Id(ownerId)) {
             String ancestorPath = painting.getPath() == null ? "" : painting.getPath();
             String pathPrefix = ancestorPath + painting.getId() + "-";
-            paintingRepository.deletePaintingAndDescendants(painting.getId(), pathPrefix);
+            paintingRepository.deleteAll(
+                    paintingRepository.findPaintingAndDescendants(painting.getId(), pathPrefix));
         }
     }
 }
