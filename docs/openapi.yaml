@@ -283,8 +283,8 @@ paths:
           schema:
             type: integer
             minimum: 1
-            maximum: 2000
-            default: 500
+            maximum: 200
+            default: 50
       responses:
         '200':
           description: A segment of reconstructed stroke history.
