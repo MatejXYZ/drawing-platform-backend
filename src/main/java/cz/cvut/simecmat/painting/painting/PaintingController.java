@@ -6,7 +6,6 @@ import cz.cvut.simecmat.painting.user.UserService;
 import cz.cvut.simecmat.painting.user.dto.UserSummary;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,15 +26,8 @@ public class PaintingController {
     }
 
     @GetMapping("/{paintingId}")
-    public PaintingResponse getPaintingMetadata(@PathVariable UUID paintingId,
-                                               Authentication authentication) {
-        UUID viewerId = null;
-        if (authentication != null && authentication.isAuthenticated()
-                && authentication.getAuthorities().stream().anyMatch(authority ->
-                        "ROLE_USER".equals(authority.getAuthority())
-                                || "ROLE_ADMIN".equals(authority.getAuthority()))) {
-            viewerId = userService.getCurrentUser().getId();
-        }
+    public PaintingResponse getPaintingMetadata(@PathVariable UUID paintingId) {
+        UUID viewerId = userService.findCurrentUser().map(User::getId).orElse(null);
 
         return paintingService.getPaintingMetadata(paintingId, viewerId);
     }

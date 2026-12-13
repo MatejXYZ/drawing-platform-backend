@@ -103,17 +103,30 @@ public class UserService {
     }
 
     public User getCurrentUser() {
+        return findCurrentUser().orElseThrow(() ->
+                new InsufficientAuthenticationException("Registered application user is required"));
+    }
+
+    public Optional<User> findCurrentUser() {
         Authentication authentication =
                 SecurityContextHolder.getContext().getAuthentication();
 
         if (authentication == null || !authentication.isAuthenticated()
-                || !(authentication.getPrincipal() instanceof OidcUser oidcUser)) {
+                || authentication.getAuthorities().stream().noneMatch(authority ->
+                        "ROLE_USER".equals(authority.getAuthority())
+                                || "ROLE_ADMIN".equals(authority.getAuthority()))) {
+            return Optional.empty();
+        }
+
+        if (!(authentication.getPrincipal() instanceof OidcUser oidcUser)) {
             throw new InsufficientAuthenticationException("Authenticated OIDC user is required");
         }
 
-        return findByOidcIssuerAndOidcSubject(
+        User user = findByOidcIssuerAndOidcSubject(
                 Objects.requireNonNull(oidcUser.getIssuer()).toString(),
                 oidcUser.getSubject()
         ).orElseThrow(UserNotFoundException::new);
+
+        return Optional.of(user);
     }
 }
