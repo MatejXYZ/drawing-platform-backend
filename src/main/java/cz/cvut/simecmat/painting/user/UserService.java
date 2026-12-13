@@ -1,6 +1,7 @@
 package cz.cvut.simecmat.painting.user;
 
 import cz.cvut.simecmat.painting.error.ResourceNotFoundException;
+import cz.cvut.simecmat.painting.painting.PaintingService;
 import cz.cvut.simecmat.painting.user.exceptions.InvalidUsernameException;
 import cz.cvut.simecmat.painting.user.exceptions.UserAlreadyRegisteredException;
 import cz.cvut.simecmat.painting.user.exceptions.UserNotFoundException;
@@ -22,9 +23,11 @@ import java.util.*;
 @Service
 public class UserService {
     private final UserRepository userRepository;
+    private final PaintingService paintingService;
 
-    public UserService(UserRepository userRepository) {
+    public UserService(UserRepository userRepository, PaintingService paintingService) {
         this.userRepository = userRepository;
+        this.paintingService = paintingService;
     }
 
     public Optional<User> findByOidcIssuerAndOidcSubject(String oidcIssuer, String oidcSubject) {
@@ -46,6 +49,7 @@ public class UserService {
             throw new AccessDeniedException("Administrator accounts cannot be deleted");
         }
 
+        paintingService.deletePaintingsOwnedBy(id);
         userRepository.delete(user);
     }
 

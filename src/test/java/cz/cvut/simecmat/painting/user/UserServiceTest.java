@@ -1,5 +1,6 @@
 package cz.cvut.simecmat.painting.user;
 
+import cz.cvut.simecmat.painting.painting.PaintingService;
 import cz.cvut.simecmat.painting.user.exceptions.UserAlreadyRegisteredException;
 import cz.cvut.simecmat.painting.user.exceptions.UsernameAlreadyExistsException;
 import org.hibernate.exception.ConstraintViolationException;
@@ -32,11 +33,14 @@ class UserServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private PaintingService paintingService;
+
     private UserService userService;
 
     @BeforeEach
     void setUp() {
-        userService = new UserService(userRepository);
+        userService = new UserService(userRepository, paintingService);
     }
 
     @Test
