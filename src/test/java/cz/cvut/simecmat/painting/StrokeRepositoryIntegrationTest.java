@@ -11,6 +11,7 @@ import jakarta.persistence.EntityManager;
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -107,5 +108,30 @@ class StrokeRepositoryIntegrationTest {
                 .cause()
                 .isInstanceOfSatisfying(ConstraintViolationException.class, cause ->
                         assertThat(cause.getConstraintName()).isEqualTo("chk_stroke_position"));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0, true", "1, true", "-0.01, false", "1.01, false"})
+    void enforcesOpacityRange(float opacity, boolean valid) {
+        User owner = userRepository.save(new User(
+                "alice", "https://google.com", "123456789012345678901"));
+        Painting painting = paintingRepository.saveAndFlush(new Painting(owner));
+        Stroke stroke = new Stroke(
+                painting, 1, "#123456", opacity, List.of(new Coordinates(1, 2)));
+
+        if (valid) {
+            Stroke savedStroke = strokeRepository.saveAndFlush(stroke);
+            entityManager.clear();
+
+            Stroke loadedStroke = strokeRepository.findById(savedStroke.getId()).orElseThrow();
+
+            assertThat(loadedStroke.getOpacity()).isEqualTo(opacity);
+        } else {
+            assertThatThrownBy(() -> strokeRepository.saveAndFlush(stroke))
+                    .isInstanceOf(DataIntegrityViolationException.class)
+                    .cause()
+                    .isInstanceOfSatisfying(ConstraintViolationException.class, cause ->
+                            assertThat(cause.getConstraintName()).isEqualTo("chk_stroke_opacity"));
+        }
     }
 }
