@@ -1,5 +1,9 @@
 package cz.cvut.simecmat.painting;
 
+import cz.cvut.simecmat.painting.painting.LikeId;
+import cz.cvut.simecmat.painting.painting.LikeRepository;
+import cz.cvut.simecmat.painting.painting.Painting;
+import cz.cvut.simecmat.painting.painting.PaintingRepository;
 import cz.cvut.simecmat.painting.user.Role;
 import cz.cvut.simecmat.painting.user.User;
 import cz.cvut.simecmat.painting.user.UserRepository;
@@ -25,6 +29,12 @@ class UserRepositoryIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private PaintingRepository paintingRepository;
+
+    @Autowired
+    private LikeRepository likeRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -108,5 +118,31 @@ class UserRepositoryIntegrationTest {
                 .cause()
                 .isInstanceOfSatisfying(ConstraintViolationException.class, cause ->
                         assertThat(cause.getConstraintName()).isEqualTo("uq_user_oidc_identity"));
+    }
+
+    @Test
+    void deletesUserLikes() {
+        User carol = userRepository.save(new User(
+                "carol", "https://google.com", "123456789012345678903"));
+        User alice = userRepository.save(new User(
+                "alice", "https://google.com", "123456789012345678901"));
+        User bob = userRepository.save(new User(
+                "bob", "https://google.com", "123456789012345678902"));
+        Painting paintingA = paintingRepository.saveAndFlush(new Painting(carol));
+        likeRepository.insertIfAbsent(alice.getId(), paintingA.getId());
+        likeRepository.insertIfAbsent(bob.getId(), paintingA.getId());
+        entityManager.clear();
+
+        userRepository.deleteById(bob.getId());
+        userRepository.flush();
+        entityManager.clear();
+
+        assertThat(userRepository.findById(bob.getId())).isEmpty();
+        assertThat(likeRepository.findById(new LikeId(bob.getId(), paintingA.getId()))).isEmpty();
+        assertThat(userRepository.findById(alice.getId())).isPresent();
+        assertThat(userRepository.findById(carol.getId())).isPresent();
+        assertThat(paintingRepository.findById(paintingA.getId())).isPresent();
+        assertThat(likeRepository.findById(new LikeId(alice.getId(), paintingA.getId()))).isPresent();
+        assertThat(likeRepository.countByIdPaintingId(paintingA.getId())).isEqualTo(1);
     }
 }
