@@ -24,13 +24,16 @@ class PaintingServiceTest {
     private PaintingRepository paintingRepository;
 
     @Mock
+    private LikeRepository likeRepository;
+
+    @Mock
     private Painting painting;
 
     private PaintingService paintingService;
 
     @BeforeEach
     void setUp() {
-        paintingService = new PaintingService(paintingRepository);
+        paintingService = new PaintingService(paintingRepository, likeRepository);
     }
 
     @ParameterizedTest
