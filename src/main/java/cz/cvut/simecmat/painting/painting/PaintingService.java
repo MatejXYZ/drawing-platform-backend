@@ -26,7 +26,7 @@ public class PaintingService {
 
     @Transactional
     public void deletePaintingsOwnedBy(UUID ownerId) {
-        for (Painting painting : paintingRepository.findByOwnerId(ownerId)) {
+        for (Painting painting : paintingRepository.findByOwner_Id(ownerId)) {
             String ancestorPath = painting.getPath() == null ? "" : painting.getPath();
             String pathPrefix = ancestorPath + painting.getId() + "-";
             paintingRepository.deletePaintingAndDescendants(painting.getId(), pathPrefix);

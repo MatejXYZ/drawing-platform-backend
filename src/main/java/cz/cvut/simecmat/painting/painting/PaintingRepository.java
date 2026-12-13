@@ -9,7 +9,10 @@ import java.util.List;
 import java.util.UUID;
 
 public interface PaintingRepository extends JpaRepository<Painting, UUID> {
-    List<Painting> findByOwnerId(UUID ownerId);
+    // Find paintings by owner.id.
+    // Painting's getOwnerId() makes Spring Data interpret findByOwnerId
+    // as querying the unmapped ownerId property
+    List<Painting> findByOwner_Id(UUID ownerId);
 
     @Modifying
     @Query("""
