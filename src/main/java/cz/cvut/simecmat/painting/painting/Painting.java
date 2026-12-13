@@ -41,4 +41,8 @@ public class Painting {
     public Painting(User owner) {
         this.owner = owner;
     }
+
+    public UUID getOwnerId() {
+        return owner.getId();
+    }
 }
