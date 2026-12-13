@@ -1,15 +1,20 @@
 package cz.cvut.simecmat.painting.painting;
 
 import cz.cvut.simecmat.painting.painting.dto.PaintingResponse;
+import cz.cvut.simecmat.painting.painting.dto.AppendStrokeRequest;
+import cz.cvut.simecmat.painting.painting.dto.StrokeResponse;
 import cz.cvut.simecmat.painting.user.User;
 import cz.cvut.simecmat.painting.user.UserService;
 import cz.cvut.simecmat.painting.user.dto.UserSummary;
+import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.UUID;
@@ -19,10 +24,21 @@ import java.util.UUID;
 public class PaintingController {
     private final PaintingService paintingService;
     private final UserService userService;
+    private final StrokeService strokeService;
 
-    public PaintingController(PaintingService paintingService, UserService userService) {
+    public PaintingController(PaintingService paintingService, UserService userService,
+                              StrokeService strokeService) {
         this.paintingService = paintingService;
         this.userService = userService;
+        this.strokeService = strokeService;
+    }
+
+    @PostMapping("/{paintingId}/strokes")
+    @ResponseStatus(HttpStatus.CREATED)
+    public StrokeResponse appendStroke(@PathVariable UUID paintingId,
+                                       @Valid @RequestBody AppendStrokeRequest request) {
+        UUID userId = userService.getCurrentUser().getId();
+        return strokeService.appendStroke(paintingId, userId, request);
     }
 
     @GetMapping("/{paintingId}")
