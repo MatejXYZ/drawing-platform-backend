@@ -1,5 +1,6 @@
 package cz.cvut.simecmat.painting.painting;
 
+import cz.cvut.simecmat.painting.user.User;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -13,6 +14,11 @@ public class PaintingService {
 
     public PaintingService(PaintingRepository paintingRepository) {
         this.paintingRepository = paintingRepository;
+    }
+
+    @Transactional
+    public Painting createBlankPainting(User owner) {
+        return paintingRepository.saveAndFlush(new Painting(owner));
     }
 
     public Painting getPublishedPainting(UUID paintingId) {
