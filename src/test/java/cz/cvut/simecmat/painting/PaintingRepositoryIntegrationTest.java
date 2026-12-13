@@ -1,7 +1,12 @@
 package cz.cvut.simecmat.painting;
 
+import cz.cvut.simecmat.painting.painting.Coordinates;
+import cz.cvut.simecmat.painting.painting.LikeId;
+import cz.cvut.simecmat.painting.painting.LikeRepository;
 import cz.cvut.simecmat.painting.painting.Painting;
 import cz.cvut.simecmat.painting.painting.PaintingRepository;
+import cz.cvut.simecmat.painting.painting.Stroke;
+import cz.cvut.simecmat.painting.painting.StrokeRepository;
 import cz.cvut.simecmat.painting.user.User;
 import cz.cvut.simecmat.painting.user.UserRepository;
 import jakarta.persistence.EntityManager;
@@ -14,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -28,6 +34,12 @@ class PaintingRepositoryIntegrationTest {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private StrokeRepository strokeRepository;
+
+    @Autowired
+    private LikeRepository likeRepository;
 
     @Autowired
     private EntityManager entityManager;
@@ -77,5 +89,37 @@ class PaintingRepositoryIntegrationTest {
         assertThat(loadedPainting.getPublishedAt()).isEqualTo(publishedAt);
         assertThat(loadedPainting.getPath()).isEqualTo(path);
         assertThat(loadedPainting.getThumbnail()).containsExactly(thumbnail);
+    }
+
+    @Test
+    void deletesPaintingDependencies() {
+        User alice = userRepository.save(new User(
+                "alice", "https://google.com", "123456789012345678901"));
+        User bob = userRepository.save(new User(
+                "bob", "https://google.com", "123456789012345678902"));
+        Painting paintingA = paintingRepository.save(new Painting(alice));
+        Painting paintingB = paintingRepository.save(new Painting(alice));
+        List<Coordinates> coordinates = List.of(new Coordinates(1, 2));
+        Stroke strokeA = strokeRepository.save(new Stroke(
+                paintingA, 1, "#123456", 0.5f, coordinates));
+        Stroke strokeB = strokeRepository.save(new Stroke(
+                paintingB, 1, "#123456", 0.5f, coordinates));
+        strokeRepository.flush();
+        likeRepository.insertIfAbsent(bob.getId(), paintingA.getId());
+        likeRepository.insertIfAbsent(bob.getId(), paintingB.getId());
+        entityManager.clear();
+
+        paintingRepository.deleteById(paintingA.getId());
+        paintingRepository.flush();
+        entityManager.clear();
+
+        assertThat(paintingRepository.findById(paintingA.getId())).isEmpty();
+        assertThat(strokeRepository.findById(strokeA.getId())).isEmpty();
+        assertThat(likeRepository.findById(new LikeId(bob.getId(), paintingA.getId()))).isEmpty();
+        assertThat(paintingRepository.findById(paintingB.getId())).isPresent();
+        assertThat(strokeRepository.findById(strokeB.getId())).isPresent();
+        assertThat(likeRepository.findById(new LikeId(bob.getId(), paintingB.getId()))).isPresent();
+        assertThat(userRepository.findById(alice.getId())).isPresent();
+        assertThat(userRepository.findById(bob.getId())).isPresent();
     }
 }
