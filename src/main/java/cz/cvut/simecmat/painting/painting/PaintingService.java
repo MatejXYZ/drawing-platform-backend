@@ -28,13 +28,8 @@ public class PaintingService {
 
     @Transactional(readOnly = true)
     public PaintingResponse getPaintingMetadata(UUID paintingId, UUID viewerId) {
-        Painting painting = paintingRepository.findById(paintingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Painting not found"));
-
+        Painting painting = getVisiblePainting(paintingId, viewerId);
         boolean published = painting.getPublishedAt() != null;
-        if (!published && !painting.getOwnerId().equals(viewerId)) {
-            throw new ResourceNotFoundException("Painting not found");
-        }
 
         long likeCount = published ? likeRepository.countByIdPaintingId(paintingId) : 0;
         String thumbnailUrl = painting.getThumbnail() == null
@@ -48,6 +43,19 @@ public class PaintingService {
                 likeCount,
                 thumbnailUrl
         );
+    }
+
+    @Transactional(readOnly = true)
+    public Painting getVisiblePainting(UUID paintingId, UUID viewerId) {
+        Painting painting = paintingRepository.findById(paintingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Painting not found"));
+
+        boolean published = painting.getPublishedAt() != null;
+        if (!published && !painting.getOwnerId().equals(viewerId)) {
+            throw new ResourceNotFoundException("Painting not found");
+        }
+
+        return painting;
     }
 
     public Painting getPublishedPainting(UUID paintingId) {

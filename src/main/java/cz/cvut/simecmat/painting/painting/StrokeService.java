@@ -3,24 +3,55 @@ package cz.cvut.simecmat.painting.painting;
 import cz.cvut.simecmat.painting.error.ResourceNotFoundException;
 import cz.cvut.simecmat.painting.painting.dto.AppendStrokeRequest;
 import cz.cvut.simecmat.painting.painting.dto.StrokeResponse;
+import cz.cvut.simecmat.painting.painting.dto.StrokePageResponse;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.UUID;
 
 @Service
 public class StrokeService {
     private final PaintingRepository paintingRepository;
     private final StrokeRepository strokeRepository;
+    private final PaintingService paintingService;
 
-    public StrokeService(PaintingRepository paintingRepository, StrokeRepository strokeRepository) {
+    public StrokeService(PaintingRepository paintingRepository, StrokeRepository strokeRepository,
+                         PaintingService paintingService) {
         this.paintingRepository = paintingRepository;
         this.strokeRepository = strokeRepository;
+        this.paintingService = paintingService;
+    }
+
+    @Transactional(readOnly = true)
+    public StrokePageResponse getOwnStrokeHistory(UUID paintingId, UUID viewerId,
+                                                 int afterPosition, int limit) {
+        paintingService.getVisiblePainting(paintingId, viewerId);
+
+        // Fetch one extra stroke to find out whether another page exists.
+        List<Stroke> strokes = new ArrayList<>(
+                strokeRepository.findByPaintingIdAndPositionGreaterThanOrderByPositionAsc(
+                        paintingId, afterPosition, PageRequest.of(0, limit + 1)));
+        boolean hasMore = strokes.size() > limit;
+        if (hasMore) {
+            strokes.removeLast();
+        }
+
+        Integer nextAfterPosition = null;
+        if (hasMore) {
+            nextAfterPosition = strokes.getLast().getPosition();
+        }
+
+        List<StrokeResponse> responses = strokes.stream()
+                .map(StrokeResponse::from)
+                .toList();
+        return new StrokePageResponse(responses, nextAfterPosition);
     }
 
     @Transactional
