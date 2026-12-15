@@ -815,28 +815,28 @@ components:
 
     AncestorPainting:
       type: object
-      required: [id, author, forkPoint]
+      required: [id, author, forkPosition]
       properties:
         id:
           type: string
           format: uuid
         author:
           $ref: '#/components/schemas/UserSummary'
-        forkPoint:
+        forkPosition:
           type: integer
           minimum: 0
           description: Last logical stroke position inherited from this ancestor on the path to the requested painting.
 
     DescendantPainting:
       type: object
-      required: [id, author, forkPoint, children]
+      required: [id, author, forkPosition, children]
       properties:
         id:
           type: string
           format: uuid
         author:
           $ref: '#/components/schemas/UserSummary'
-        forkPoint:
+        forkPosition:
           type: integer
           minimum: 0
           description: Position at which this painting forks from its parent.
