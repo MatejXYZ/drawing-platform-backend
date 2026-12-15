@@ -76,7 +76,7 @@ class PaintingRepositoryIntegrationTest {
         Painting savedPainting = paintingRepository.saveAndFlush(new Painting(owner));
         UUID id = savedPainting.getId();
         Instant publishedAt = Instant.parse("2026-12-13T12:00:00Z");
-        String path = root.getId() + "-1/";
+        String path = root.getId() + ":1/";
         byte[] thumbnail = {1, 2, 3};
 
         jdbcTemplate.update("""

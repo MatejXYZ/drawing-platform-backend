@@ -147,7 +147,7 @@ public class PaintingService {
     public void deletePaintingsOwnedBy(UUID ownerId) {
         for (Painting painting : paintingRepository.findByOwner_Id(ownerId)) {
             String ancestorPath = painting.getPath() == null ? "" : painting.getPath();
-            String pathPrefix = ancestorPath + painting.getId() + "-";
+            String pathPrefix = ancestorPath + painting.getId() + ":";
             paintingRepository.deleteAll(
                     paintingRepository.findPaintingAndDescendants(painting.getId(), pathPrefix));
         }

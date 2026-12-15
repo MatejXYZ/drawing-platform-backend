@@ -62,10 +62,10 @@ class UserServiceIntegrationTest {
         Painting paintingF = paintingRepository.save(new Painting(bob));
         paintingRepository.flush();
 
-        String pathB = paintingA.getId() + "-1/";
-        String pathC = pathB + paintingB.getId() + "-2/";
-        String pathD = pathC + paintingC.getId() + "-3/";
-        String pathF = paintingA.getId() + "-2/";
+        String pathB = paintingA.getId() + ":1/";
+        String pathC = pathB + paintingB.getId() + ":2/";
+        String pathD = pathC + paintingC.getId() + ":3/";
+        String pathF = paintingA.getId() + ":2/";
         jdbcTemplate.update("UPDATE paintings SET path = ? WHERE id = ?", pathB, paintingB.getId());
         jdbcTemplate.update("UPDATE paintings SET path = ? WHERE id = ?", pathC, paintingC.getId());
         jdbcTemplate.update("UPDATE paintings SET path = ? WHERE id = ?", pathD, paintingD.getId());
