@@ -49,4 +49,12 @@ public class Painting {
     public void replaceThumbnail(byte[] thumbnail) {
         this.thumbnail = thumbnail;
     }
+
+    public boolean isPublished() {
+        return publishedAt != null;
+    }
+
+    public void publish() {
+        this.publishedAt = Instant.now();
+    }
 }

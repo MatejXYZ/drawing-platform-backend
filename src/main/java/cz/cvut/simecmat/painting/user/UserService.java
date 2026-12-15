@@ -129,4 +129,8 @@ public class UserService {
 
         return Optional.of(user);
     }
+
+    public UUID getCurrentUserId() {
+        return findCurrentUser().map(User::getId).orElse(null);
+    }
 }

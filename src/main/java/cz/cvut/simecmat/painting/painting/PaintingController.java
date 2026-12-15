@@ -53,7 +53,7 @@ public class PaintingController {
 
     @GetMapping(value = "/{paintingId}/thumbnail", produces = MediaType.IMAGE_PNG_VALUE)
     public ResponseEntity<byte[]> getThumbnail(@PathVariable UUID paintingId) {
-        UUID viewerId = userService.findCurrentUser().map(User::getId).orElse(null);
+        UUID viewerId = userService.getCurrentUserId();
         return ResponseEntity.ok().contentType(MediaType.IMAGE_PNG)
                 .body(paintingService.getThumbnail(paintingId, viewerId));
     }
@@ -72,13 +72,13 @@ public class PaintingController {
             @RequestParam(defaultValue = "0") @Min(0) int afterPosition,
             @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit
     ) {
-        UUID viewerId = userService.findCurrentUser().map(User::getId).orElse(null);
+        UUID viewerId = userService.getCurrentUserId();
         return strokeService.getOwnStrokeHistory(paintingId, viewerId, afterPosition, limit);
     }
 
     @GetMapping("/{paintingId}")
     public PaintingResponse getPaintingMetadata(@PathVariable UUID paintingId) {
-        UUID viewerId = userService.findCurrentUser().map(User::getId).orElse(null);
+        UUID viewerId = userService.getCurrentUserId();
 
         return paintingService.getPaintingMetadata(paintingId, viewerId);
     }
@@ -96,5 +96,14 @@ public class PaintingController {
                 0,
                 null
         ));
+    }
+
+    @PostMapping("/{paintingId}/publish")
+    public PaintingResponse publishPainting(@PathVariable UUID paintingId) {
+        UUID userId = userService.getCurrentUserId();
+
+        paintingService.publish(paintingId, userId);
+
+        return paintingService.getPaintingMetadata(paintingId, userId);
     }
 }

@@ -40,8 +40,7 @@ public class PaintingService {
 
     @Transactional
     public void replaceThumbnail(UUID paintingId, UUID ownerId, byte[] thumbnail) {
-        Painting painting = paintingRepository.findById(paintingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Painting not found"));
+        Painting painting = getPainting(paintingId);
         if (!painting.getOwnerId().equals(ownerId)) {
             throw new ResourceNotFoundException("Painting not found");
         }
@@ -125,8 +124,7 @@ public class PaintingService {
 
     @Transactional(readOnly = true)
     public Painting getVisiblePainting(UUID paintingId, UUID viewerId) {
-        Painting painting = paintingRepository.findById(paintingId)
-                .orElseThrow(() -> new ResourceNotFoundException("Painting not found"));
+        Painting painting = getPainting(paintingId);
 
         boolean published = painting.getPublishedAt() != null;
         if (!published && !painting.getOwnerId().equals(viewerId)) {
@@ -153,5 +151,33 @@ public class PaintingService {
             paintingRepository.deleteAll(
                     paintingRepository.findPaintingAndDescendants(painting.getId(), pathPrefix));
         }
+    }
+
+    @Transactional
+    public void publish(UUID paintingId, UUID userId) {
+        Painting painting = getPainting(paintingId);
+
+        if (!painting.getOwnerId().equals(userId)) {
+            throw new ResourceNotFoundException("Painting not found");
+        }
+        if (painting.isPublished()) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "Painting is already published"
+            );
+        }
+        if (painting.getThumbnail() == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "A painting must have a thumbnail before being published"
+            );
+        }
+
+        painting.publish();
+    }
+
+    private Painting getPainting(UUID paintingId) {
+        return paintingRepository.findById(paintingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Painting not found"));
     }
 }
