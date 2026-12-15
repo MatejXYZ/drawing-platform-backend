@@ -10,9 +10,20 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
+import java.util.Arrays;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
+import javax.imageio.stream.MemoryCacheImageInputStream;
 
 @Service
 public class PaintingService {
+    public static final int MAX_THUMBNAIL_BYTES = 256 * 1024;
+    private static final int MAX_THUMBNAIL_DIMENSION = 256;
+    private static final byte[] PNG_SIGNATURE = {
+            (byte) 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a
+    };
     private final PaintingRepository paintingRepository;
     private final LikeRepository likeRepository;
 
@@ -24,6 +35,72 @@ public class PaintingService {
     @Transactional
     public Painting createBlankPainting(User owner) {
         return paintingRepository.saveAndFlush(new Painting(owner));
+    }
+
+    @Transactional
+    public void replaceThumbnail(UUID paintingId, UUID ownerId, byte[] thumbnail) {
+        Painting painting = paintingRepository.findById(paintingId)
+                .orElseThrow(() -> new ResourceNotFoundException("Painting not found"));
+        if (!painting.getOwnerId().equals(ownerId)) {
+            throw new ResourceNotFoundException("Painting not found");
+        }
+        if (painting.getPublishedAt() != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Published paintings cannot be edited");
+        }
+
+        validateThumbnail(thumbnail);
+        painting.replaceThumbnail(thumbnail);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] getThumbnail(UUID paintingId, UUID viewerId) {
+        Painting painting = getVisiblePainting(paintingId, viewerId);
+        if (painting.getThumbnail() == null) {
+            throw new ResourceNotFoundException("Thumbnail not found");
+        }
+        return painting.getThumbnail();
+    }
+
+    private void validateThumbnail(byte[] thumbnail) {
+        if (thumbnail.length > MAX_THUMBNAIL_BYTES) {
+            throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE,
+                    "Thumbnail must not exceed 256 KiB");
+        }
+        if (thumbnail.length < PNG_SIGNATURE.length
+                || !Arrays.equals(PNG_SIGNATURE, Arrays.copyOf(thumbnail, PNG_SIGNATURE.length))) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                    "Thumbnail must be a valid PNG image");
+        }
+
+        try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(thumbnail))) {
+            var readers = ImageIO.getImageReaders(input);
+            if (!readers.hasNext()) {
+                throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                        "Thumbnail must be a valid PNG image");
+            }
+            ImageReader reader = readers.next();
+            try {
+                if (!"png".equalsIgnoreCase(reader.getFormatName())) {
+                    throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                            "Thumbnail must be a PNG image");
+                }
+                reader.setInput(input);
+                // Inspect dimensions before decoding, to avoid decoding a large image
+                int width = reader.getWidth(0);
+                int height = reader.getHeight(0);
+                if (width > MAX_THUMBNAIL_DIMENSION || height > MAX_THUMBNAIL_DIMENSION) {
+                    throw new ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE,
+                            "Thumbnail dimensions must not exceed 256 x 256 pixels");
+                }
+                reader.read(0);
+            } finally {
+                reader.dispose();
+            }
+        } catch (IOException exception) {
+            throw new ResponseStatusException(HttpStatus.UNSUPPORTED_MEDIA_TYPE,
+                    "Thumbnail must be a valid PNG image", exception);
+        }
     }
 
     @Transactional(readOnly = true)

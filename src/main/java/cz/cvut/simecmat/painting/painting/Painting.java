@@ -45,4 +45,8 @@ public class Painting {
     public UUID getOwnerId() {
         return owner.getId();
     }
+
+    public void replaceThumbnail(byte[] thumbnail) {
+        this.thumbnail = thumbnail;
+    }
 }
