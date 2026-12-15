@@ -1,6 +1,8 @@
 package cz.cvut.simecmat.painting.user;
 
 import cz.cvut.simecmat.painting.pagination.PageResponse;
+import cz.cvut.simecmat.painting.painting.PaintingService;
+import cz.cvut.simecmat.painting.painting.dto.DraftSummary;
 import cz.cvut.simecmat.painting.user.dto.AdminUserResponse;
 import cz.cvut.simecmat.painting.user.dto.UserResponse;
 import cz.cvut.simecmat.painting.user.dto.RegisterUserRequest;
@@ -8,6 +10,7 @@ import cz.cvut.simecmat.painting.security.SecurityService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.data.web.SortDefault;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -23,11 +26,22 @@ import java.util.UUID;
 public class UserController {
     private final UserService userService;
     private final SecurityService securityService;
+    private final PaintingService paintingService;
 
     public UserController(UserService userService,
-                          SecurityService securityService) {
+                          SecurityService securityService,
+                          PaintingService paintingService) {
         this.userService = userService;
         this.securityService = securityService;
+        this.paintingService = paintingService;
+    }
+
+    @GetMapping("/me/paintings")
+    public PageResponse<DraftSummary> getOwnDrafts(
+            @SortDefault(sort = {"createdAt", "id"}, direction = Sort.Direction.DESC) Pageable pageable
+    ) {
+        UUID ownerId = userService.getCurrentUser().getId();
+        return PageResponse.from(paintingService.getOwnDrafts(ownerId, pageable));
     }
 
     @GetMapping

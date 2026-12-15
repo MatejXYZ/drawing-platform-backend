@@ -5,8 +5,11 @@ import cz.cvut.simecmat.painting.painting.stroke.StrokeRepository;
 import cz.cvut.simecmat.painting.user.User;
 import cz.cvut.simecmat.painting.error.ResourceNotFoundException;
 import cz.cvut.simecmat.painting.painting.dto.PaintingResponse;
+import cz.cvut.simecmat.painting.painting.dto.DraftSummary;
 import cz.cvut.simecmat.painting.user.dto.UserSummary;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -42,6 +45,12 @@ public class PaintingService {
     @Transactional
     public Painting createBlankPainting(User owner) {
         return paintingRepository.saveAndFlush(new Painting(owner));
+    }
+
+    public Page<DraftSummary> getOwnDrafts(UUID ownerId, Pageable pageable) {
+        return paintingRepository
+                .findByOwner_IdAndPublishedAtIsNull(ownerId, pageable)
+                .map(DraftSummary::from);
     }
 
     @Transactional
