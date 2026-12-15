@@ -8,7 +8,7 @@ import java.util.UUID;
 public record DraftSummary(UUID id, Instant createdAt, String thumbnailUrl) {
     public static DraftSummary from(Painting painting) {
         String thumbnailUrl = painting.getThumbnail() == null
-                ? null : "/api/paintings/" + painting.getId() + "/thumbnail";
+                ? null : PaintingUrls.thumbnail(painting.getId());
         return new DraftSummary(painting.getId(), painting.getCreatedAt(), thumbnailUrl);
     }
 }

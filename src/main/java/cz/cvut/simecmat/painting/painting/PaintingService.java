@@ -6,6 +6,8 @@ import cz.cvut.simecmat.painting.user.User;
 import cz.cvut.simecmat.painting.error.ResourceNotFoundException;
 import cz.cvut.simecmat.painting.painting.dto.PaintingResponse;
 import cz.cvut.simecmat.painting.painting.dto.DraftSummary;
+import cz.cvut.simecmat.painting.painting.dto.PaintingSummary;
+import cz.cvut.simecmat.painting.painting.dto.PaintingUrls;
 import cz.cvut.simecmat.painting.user.dto.UserSummary;
 import org.springframework.http.HttpStatus;
 import org.springframework.data.domain.Page;
@@ -18,6 +20,8 @@ import java.util.UUID;
 import java.util.Arrays;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import javax.imageio.ImageIO;
@@ -51,6 +55,25 @@ public class PaintingService {
         return paintingRepository
                 .findByOwner_IdAndPublishedAtIsNull(ownerId, pageable)
                 .map(DraftSummary::from);
+    }
+
+    public Page<PaintingSummary> getPublishedPaintings(Pageable pageable) {
+        Page<Painting> paintings = paintingRepository.findByPublishedAtIsNotNull(pageable);
+
+        List<UUID> paintingIds = paintings.getContent().stream().map(Painting::getId).toList();
+        Map<UUID, Long> likeCounts = new HashMap<>();
+
+        if (!paintingIds.isEmpty()) {
+            for (LikeRepository.PaintingLikeCount count : likeRepository.countByPaintingIds(paintingIds)) {
+                likeCounts.put(count.getPaintingId(), count.getLikeCount());
+            }
+        }
+        return paintings.map(
+                painting -> PaintingSummary.from(
+                    painting,
+                    likeCounts.getOrDefault(painting.getId(), 0L)
+                )
+        );
     }
 
     @Transactional
@@ -143,7 +166,7 @@ public class PaintingService {
 
         long likeCount = published ? likeRepository.countByIdPaintingId(paintingId) : 0;
         String thumbnailUrl = painting.getThumbnail() == null
-                ? null : "/api/paintings/" + painting.getId() + "/thumbnail";
+                ? null : PaintingUrls.thumbnail(painting.getId());
 
         return new PaintingResponse(
                 painting.getId(),

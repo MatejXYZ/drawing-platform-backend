@@ -1,6 +1,8 @@
 package cz.cvut.simecmat.painting.painting;
 
 import cz.cvut.simecmat.painting.painting.dto.PaintingResponse;
+import cz.cvut.simecmat.painting.painting.dto.PaintingSummary;
+import cz.cvut.simecmat.painting.pagination.PageResponse;
 import cz.cvut.simecmat.painting.painting.dto.ForkPaintingRequest;
 import cz.cvut.simecmat.painting.painting.dto.AppendStrokeRequest;
 import cz.cvut.simecmat.painting.painting.dto.StrokeResponse;
@@ -13,6 +15,9 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Max;
 import org.springframework.http.HttpStatus;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.web.SortDefault;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -41,6 +46,14 @@ public class PaintingController {
         this.paintingService = paintingService;
         this.userService = userService;
         this.strokeService = strokeService;
+    }
+
+    @GetMapping
+    public PageResponse<PaintingSummary> getPublishedPaintings(
+            @SortDefault(sort = {"publishedAt", "id"}, direction = Sort.Direction.DESC)
+            Pageable pageable
+    ) {
+        return PageResponse.from(paintingService.getPublishedPaintings(pageable));
     }
 
     @PostMapping("/{paintingId}/forks")
