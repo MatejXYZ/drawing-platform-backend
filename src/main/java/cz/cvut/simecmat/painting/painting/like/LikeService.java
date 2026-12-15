@@ -1,5 +1,7 @@
-package cz.cvut.simecmat.painting.painting;
+package cz.cvut.simecmat.painting.painting.like;
 
+import cz.cvut.simecmat.painting.painting.Painting;
+import cz.cvut.simecmat.painting.painting.PaintingService;
 import cz.cvut.simecmat.painting.user.UserService;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;

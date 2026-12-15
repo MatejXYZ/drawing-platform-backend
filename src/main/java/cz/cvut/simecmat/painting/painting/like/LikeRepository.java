@@ -1,4 +1,4 @@
-package cz.cvut.simecmat.painting.painting;
+package cz.cvut.simecmat.painting.painting.like;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;

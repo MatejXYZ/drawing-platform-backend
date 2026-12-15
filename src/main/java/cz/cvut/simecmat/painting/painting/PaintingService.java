@@ -1,5 +1,6 @@
 package cz.cvut.simecmat.painting.painting;
 
+import cz.cvut.simecmat.painting.painting.like.LikeRepository;
 import cz.cvut.simecmat.painting.user.User;
 import cz.cvut.simecmat.painting.error.ResourceNotFoundException;
 import cz.cvut.simecmat.painting.painting.dto.PaintingResponse;

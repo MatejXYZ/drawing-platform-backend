@@ -4,6 +4,7 @@ import cz.cvut.simecmat.painting.painting.dto.PaintingResponse;
 import cz.cvut.simecmat.painting.painting.dto.AppendStrokeRequest;
 import cz.cvut.simecmat.painting.painting.dto.StrokeResponse;
 import cz.cvut.simecmat.painting.painting.dto.StrokePageResponse;
+import cz.cvut.simecmat.painting.painting.stroke.StrokeService;
 import cz.cvut.simecmat.painting.user.User;
 import cz.cvut.simecmat.painting.user.UserService;
 import cz.cvut.simecmat.painting.user.dto.UserSummary;

@@ -1,7 +1,7 @@
 package cz.cvut.simecmat.painting.painting.dto;
 
 import cz.cvut.simecmat.painting.painting.Coordinates;
-import cz.cvut.simecmat.painting.painting.Stroke;
+import cz.cvut.simecmat.painting.painting.stroke.Stroke;
 
 import java.util.List;
 import java.util.UUID;

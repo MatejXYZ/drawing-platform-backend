@@ -1,5 +1,7 @@
-package cz.cvut.simecmat.painting.painting;
+package cz.cvut.simecmat.painting.painting.stroke;
 
+import cz.cvut.simecmat.painting.painting.Coordinates;
+import cz.cvut.simecmat.painting.painting.Painting;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;

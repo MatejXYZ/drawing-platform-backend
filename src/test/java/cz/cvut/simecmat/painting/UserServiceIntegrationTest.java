@@ -1,12 +1,12 @@
 package cz.cvut.simecmat.painting;
 
 import cz.cvut.simecmat.painting.painting.Coordinates;
-import cz.cvut.simecmat.painting.painting.LikeId;
-import cz.cvut.simecmat.painting.painting.LikeRepository;
+import cz.cvut.simecmat.painting.painting.like.LikeId;
+import cz.cvut.simecmat.painting.painting.like.LikeRepository;
 import cz.cvut.simecmat.painting.painting.Painting;
 import cz.cvut.simecmat.painting.painting.PaintingRepository;
-import cz.cvut.simecmat.painting.painting.Stroke;
-import cz.cvut.simecmat.painting.painting.StrokeRepository;
+import cz.cvut.simecmat.painting.painting.stroke.Stroke;
+import cz.cvut.simecmat.painting.painting.stroke.StrokeRepository;
 import cz.cvut.simecmat.painting.user.User;
 import cz.cvut.simecmat.painting.user.UserRepository;
 import cz.cvut.simecmat.painting.user.UserService;

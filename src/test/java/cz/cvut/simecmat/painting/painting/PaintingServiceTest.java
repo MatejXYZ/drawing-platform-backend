@@ -1,5 +1,6 @@
 package cz.cvut.simecmat.painting.painting;
 
+import cz.cvut.simecmat.painting.painting.like.LikeRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;

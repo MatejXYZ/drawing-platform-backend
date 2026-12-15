@@ -1,4 +1,4 @@
-package cz.cvut.simecmat.painting.painting;
+package cz.cvut.simecmat.painting.painting.stroke;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Pageable;

@@ -1,4 +1,4 @@
-package cz.cvut.simecmat.painting.painting;
+package cz.cvut.simecmat.painting.painting.like;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;

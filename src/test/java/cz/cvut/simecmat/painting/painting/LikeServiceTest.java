@@ -1,5 +1,7 @@
 package cz.cvut.simecmat.painting.painting;
 
+import cz.cvut.simecmat.painting.painting.like.LikeRepository;
+import cz.cvut.simecmat.painting.painting.like.LikeService;
 import cz.cvut.simecmat.painting.user.User;
 import cz.cvut.simecmat.painting.user.UserService;
 import org.junit.jupiter.api.BeforeEach;

@@ -1,6 +1,10 @@
-package cz.cvut.simecmat.painting.painting;
+package cz.cvut.simecmat.painting.painting.stroke;
 
 import cz.cvut.simecmat.painting.error.ResourceNotFoundException;
+import cz.cvut.simecmat.painting.painting.Coordinates;
+import cz.cvut.simecmat.painting.painting.Painting;
+import cz.cvut.simecmat.painting.painting.PaintingRepository;
+import cz.cvut.simecmat.painting.painting.PaintingService;
 import cz.cvut.simecmat.painting.painting.dto.AppendStrokeRequest;
 import cz.cvut.simecmat.painting.painting.dto.StrokeResponse;
 import cz.cvut.simecmat.painting.painting.dto.StrokePageResponse;
