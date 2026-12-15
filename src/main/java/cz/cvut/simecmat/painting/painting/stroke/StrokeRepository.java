@@ -16,6 +16,19 @@ public interface StrokeRepository extends JpaRepository<Stroke, UUID> {
     List<Stroke> findByPaintingIdAndPositionGreaterThanOrderByPositionAsc(
             UUID paintingId, int afterPosition, Pageable pageable);
 
+    @Query("""
+            SELECT s FROM Stroke s
+            WHERE s.painting.id = :paintingId
+              AND s.position > :afterPosition
+              AND (:upToPosition IS NULL OR s.position <= :upToPosition)
+            ORDER BY s.position ASC
+            """)
+    List<Stroke> findInRange(
+            @Param("paintingId") UUID paintingId,
+            @Param("afterPosition") int afterPosition,
+            @Param("upToPosition") Integer upToPosition,
+            Pageable pageable);
+
     @Query("SELECT MAX(s.position) FROM Stroke s WHERE s.painting.id = :paintingId")
     Integer findHighestPosition(@Param("paintingId") UUID paintingId);
 }
