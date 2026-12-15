@@ -1,6 +1,7 @@
 package cz.cvut.simecmat.painting.painting;
 
 import cz.cvut.simecmat.painting.painting.dto.PaintingResponse;
+import cz.cvut.simecmat.painting.painting.dto.ForkPaintingRequest;
 import cz.cvut.simecmat.painting.painting.dto.AppendStrokeRequest;
 import cz.cvut.simecmat.painting.painting.dto.StrokeResponse;
 import cz.cvut.simecmat.painting.painting.dto.StrokePageResponse;
@@ -40,6 +41,13 @@ public class PaintingController {
         this.paintingService = paintingService;
         this.userService = userService;
         this.strokeService = strokeService;
+    }
+
+    @PostMapping("/{paintingId}/forks")
+    @ResponseStatus(HttpStatus.CREATED)
+    public PaintingResponse forkPainting(@PathVariable UUID paintingId,
+                                        @Valid @RequestBody ForkPaintingRequest request) {
+        return paintingService.forkPainting(paintingId, userService.getCurrentUser(), request.position());
     }
 
     @PutMapping(value = "/{paintingId}/thumbnail", consumes = MediaType.IMAGE_PNG_VALUE)

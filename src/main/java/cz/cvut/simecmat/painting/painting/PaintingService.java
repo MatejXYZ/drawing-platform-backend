@@ -1,6 +1,7 @@
 package cz.cvut.simecmat.painting.painting;
 
 import cz.cvut.simecmat.painting.painting.like.LikeRepository;
+import cz.cvut.simecmat.painting.painting.stroke.StrokeRepository;
 import cz.cvut.simecmat.painting.user.User;
 import cz.cvut.simecmat.painting.error.ResourceNotFoundException;
 import cz.cvut.simecmat.painting.painting.dto.PaintingResponse;
@@ -12,6 +13,8 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.util.UUID;
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import javax.imageio.ImageIO;
@@ -27,15 +30,38 @@ public class PaintingService {
     };
     private final PaintingRepository paintingRepository;
     private final LikeRepository likeRepository;
+    private final StrokeRepository strokeRepository;
 
-    public PaintingService(PaintingRepository paintingRepository, LikeRepository likeRepository) {
+    public PaintingService(PaintingRepository paintingRepository, LikeRepository likeRepository,
+                           StrokeRepository strokeRepository) {
         this.paintingRepository = paintingRepository;
         this.likeRepository = likeRepository;
+        this.strokeRepository = strokeRepository;
     }
 
     @Transactional
     public Painting createBlankPainting(User owner) {
         return paintingRepository.saveAndFlush(new Painting(owner));
+    }
+
+    @Transactional
+    public PaintingResponse forkPainting(UUID sourceId, User owner, int position) {
+        Painting source = getVisiblePainting(sourceId, owner.getId());
+
+        if (!source.isPublished()) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Only published paintings can be forked");
+        }
+        if (position < 1 || !strokeRepository.existsByPaintingIdAndPosition(sourceId, position)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Fork position must belong to the source painting");
+        }
+
+        List<PaintingPath.Entry> ancestry = new ArrayList<>(PaintingPath.parse(source.getPath()));
+        ancestry.add(new PaintingPath.Entry(sourceId, position));
+        Painting fork = paintingRepository.saveAndFlush(
+                new Painting(owner, PaintingPath.serialize(ancestry)));
+        return getPaintingMetadata(fork.getId(), owner.getId());
     }
 
     @Transactional

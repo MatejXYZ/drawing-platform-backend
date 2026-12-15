@@ -42,6 +42,11 @@ public class Painting {
         this.owner = owner;
     }
 
+    public Painting(User owner, String path) {
+        this.owner = owner;
+        this.path = path;
+    }
+
     public UUID getOwnerId() {
         return owner.getId();
     }

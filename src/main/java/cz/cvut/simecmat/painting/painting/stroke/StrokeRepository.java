@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.UUID;
 
 public interface StrokeRepository extends JpaRepository<Stroke, UUID> {
+    boolean existsByPaintingIdAndPosition(UUID paintingId, int position);
+
     List<Stroke> findByPaintingIdOrderByPositionAsc(UUID paintingId);
 
     List<Stroke> findByPaintingIdAndPositionGreaterThanOrderByPositionAsc(

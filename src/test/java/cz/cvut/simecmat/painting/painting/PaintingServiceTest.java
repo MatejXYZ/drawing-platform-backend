@@ -1,6 +1,7 @@
 package cz.cvut.simecmat.painting.painting;
 
 import cz.cvut.simecmat.painting.painting.like.LikeRepository;
+import cz.cvut.simecmat.painting.painting.stroke.StrokeRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -28,13 +29,16 @@ class PaintingServiceTest {
     private LikeRepository likeRepository;
 
     @Mock
+    private StrokeRepository strokeRepository;
+
+    @Mock
     private Painting painting;
 
     private PaintingService paintingService;
 
     @BeforeEach
     void setUp() {
-        paintingService = new PaintingService(paintingRepository, likeRepository);
+        paintingService = new PaintingService(paintingRepository, likeRepository, strokeRepository);
     }
 
     @ParameterizedTest
