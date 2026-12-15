@@ -1,6 +1,6 @@
 package cz.cvut.simecmat.painting.painting.stroke;
 
-import cz.cvut.simecmat.painting.painting.Coordinates;
+import cz.cvut.simecmat.painting.painting.Point;
 import cz.cvut.simecmat.painting.painting.Painting;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
@@ -38,13 +38,13 @@ public class Stroke {
 
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false, columnDefinition = "jsonb")
-    private List<Coordinates> coordinates;
+    private List<Point> points;
 
-    public Stroke(Painting painting, int position, String color, float opacity, List<Coordinates> coordinates) {
+    public Stroke(Painting painting, int position, String color, float opacity, List<Point> points) {
         this.painting = painting;
         this.position = position;
         this.color = color;
         this.opacity = opacity;
-        this.coordinates = coordinates;
+        this.points = points;
     }
 }

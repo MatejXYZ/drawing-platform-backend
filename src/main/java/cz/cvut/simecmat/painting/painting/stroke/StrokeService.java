@@ -1,7 +1,7 @@
 package cz.cvut.simecmat.painting.painting.stroke;
 
 import cz.cvut.simecmat.painting.error.ResourceNotFoundException;
-import cz.cvut.simecmat.painting.painting.Coordinates;
+import cz.cvut.simecmat.painting.painting.Point;
 import cz.cvut.simecmat.painting.painting.Painting;
 import cz.cvut.simecmat.painting.painting.PaintingPath;
 import cz.cvut.simecmat.painting.painting.PaintingRepository;
@@ -115,10 +115,10 @@ public class StrokeService {
         }
 
         int nextPosition = highestPosition == null ? 1 : highestPosition + 1;
-        List<Coordinates> coordinates = request.coordinates().stream()
-                .map(point -> new Coordinates(point.x(), point.y()))
+        List<Point> points = request.points().stream()
+                .map(point -> new Point(point.x(), point.y()))
                 .toList();
-        Stroke stroke = new Stroke(painting, nextPosition, request.color(), request.opacity(), coordinates);
+        Stroke stroke = new Stroke(painting, nextPosition, request.color(), request.opacity(), points);
 
         try {
             return StrokeResponse.from(strokeRepository.saveAndFlush(stroke));

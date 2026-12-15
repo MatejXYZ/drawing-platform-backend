@@ -1,6 +1,6 @@
 package cz.cvut.simecmat.painting.painting.dto;
 
-import cz.cvut.simecmat.painting.painting.Coordinates;
+import cz.cvut.simecmat.painting.painting.Point;
 import cz.cvut.simecmat.painting.painting.stroke.Stroke;
 
 import java.util.List;
@@ -11,10 +11,10 @@ public record StrokeResponse(
         int position,
         String color,
         float opacity,
-        List<Coordinates> coordinates
+        List<Point> points
 ) {
     public static StrokeResponse from(Stroke stroke) {
         return new StrokeResponse(stroke.getId(), stroke.getPosition(), stroke.getColor(),
-                stroke.getOpacity(), stroke.getCoordinates());
+                stroke.getOpacity(), stroke.getPoints());
     }
 }

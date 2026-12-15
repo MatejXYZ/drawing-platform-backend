@@ -751,7 +751,7 @@ components:
 
     AppendStrokeRequest:
       type: object
-      required: [color, opacity, coordinates]
+      required: [color, opacity, points]
       additionalProperties: false
       properties:
         color:
@@ -762,7 +762,7 @@ components:
           type: number
           minimum: 0
           maximum: 1
-        coordinates:
+        points:
           type: array
           minItems: 1
           items:
@@ -770,7 +770,7 @@ components:
 
     StrokeResponse:
       type: object
-      required: [id, position, color, opacity, coordinates]
+      required: [id, position, color, opacity, points]
       properties:
         id:
           type: string
@@ -785,7 +785,7 @@ components:
           type: number
           minimum: 0
           maximum: 1
-        coordinates:
+        points:
           type: array
           items:
             $ref: '#/components/schemas/Point'

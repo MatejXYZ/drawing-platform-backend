@@ -1,6 +1,6 @@
 package cz.cvut.simecmat.painting;
 
-import cz.cvut.simecmat.painting.painting.Coordinates;
+import cz.cvut.simecmat.painting.painting.Point;
 import cz.cvut.simecmat.painting.painting.like.LikeId;
 import cz.cvut.simecmat.painting.painting.like.LikeRepository;
 import cz.cvut.simecmat.painting.painting.Painting;
@@ -99,11 +99,11 @@ class PaintingRepositoryIntegrationTest {
                 "bob", "https://google.com", "123456789012345678902"));
         Painting paintingA = paintingRepository.save(new Painting(alice));
         Painting paintingB = paintingRepository.save(new Painting(alice));
-        List<Coordinates> coordinates = List.of(new Coordinates(1, 2));
+        List<Point> points = List.of(new Point(1, 2));
         Stroke strokeA = strokeRepository.save(new Stroke(
-                paintingA, 1, "#123456", 0.5f, coordinates));
+                paintingA, 1, "#123456", 0.5f, points));
         Stroke strokeB = strokeRepository.save(new Stroke(
-                paintingB, 1, "#123456", 0.5f, coordinates));
+                paintingB, 1, "#123456", 0.5f, points));
         strokeRepository.flush();
         likeRepository.insertIfAbsent(bob.getId(), paintingA.getId());
         likeRepository.insertIfAbsent(bob.getId(), paintingB.getId());

@@ -1,6 +1,6 @@
 package cz.cvut.simecmat.painting;
 
-import cz.cvut.simecmat.painting.painting.Coordinates;
+import cz.cvut.simecmat.painting.painting.Point;
 import cz.cvut.simecmat.painting.painting.Painting;
 import cz.cvut.simecmat.painting.painting.PaintingRepository;
 import cz.cvut.simecmat.painting.painting.stroke.Stroke;
@@ -47,15 +47,15 @@ class StrokeRepositoryIntegrationTest {
                 "alice", "https://google.com", "123456789012345678901"));
         Painting painting = paintingRepository.save(new Painting(owner));
         Painting otherPainting = paintingRepository.save(new Painting(owner));
-        List<Coordinates> coordinates = List.of(
-                new Coordinates(0.25, 0.5), new Coordinates(1.75, 2.25));
+        List<Point> points = List.of(
+                new Point(0.25, 0.5), new Point(1.75, 2.25));
 
         Stroke second = strokeRepository.save(new Stroke(
-                painting, 2, "#654321", 1.0f, List.of(new Coordinates(3, 4))));
+                painting, 2, "#654321", 1.0f, List.of(new Point(3, 4))));
         Stroke first = strokeRepository.save(new Stroke(
-                painting, 1, "#123456", 0.5f, coordinates));
+                painting, 1, "#123456", 0.5f, points));
         Stroke other = strokeRepository.save(new Stroke(
-                otherPainting, 1, "#000000", 1.0f, List.of(new Coordinates(5, 6))));
+                otherPainting, 1, "#000000", 1.0f, List.of(new Point(5, 6))));
         strokeRepository.flush();
         assertThat(first.getId()).isNotNull();
         assertThat(second.getId()).isNotNull();
@@ -71,7 +71,7 @@ class StrokeRepositoryIntegrationTest {
         assertThat(loadedFirst.getPosition()).isEqualTo(1);
         assertThat(loadedFirst.getColor()).isEqualTo("#123456");
         assertThat(loadedFirst.getOpacity()).isEqualTo(0.5f);
-        assertThat(loadedFirst.getCoordinates()).containsExactlyElementsOf(coordinates);
+        assertThat(loadedFirst.getPoints()).containsExactlyElementsOf(points);
     }
 
     @Test
@@ -80,12 +80,12 @@ class StrokeRepositoryIntegrationTest {
                 "alice", "https://google.com", "123456789012345678901"));
         Painting painting = paintingRepository.save(new Painting(owner));
         Painting otherPainting = paintingRepository.save(new Painting(owner));
-        List<Coordinates> coordinates = List.of(new Coordinates(1, 2));
-        strokeRepository.save(new Stroke(painting, 1, "#123456", 0.5f, coordinates));
-        strokeRepository.save(new Stroke(otherPainting, 1, "#123456", 0.5f, coordinates));
+        List<Point> points = List.of(new Point(1, 2));
+        strokeRepository.save(new Stroke(painting, 1, "#123456", 0.5f, points));
+        strokeRepository.save(new Stroke(otherPainting, 1, "#123456", 0.5f, points));
         strokeRepository.flush();
 
-        Stroke duplicate = new Stroke(painting, 1, "#123456", 0.5f, coordinates);
+        Stroke duplicate = new Stroke(painting, 1, "#123456", 0.5f, points);
 
         assertThatThrownBy(() -> strokeRepository.saveAndFlush(duplicate))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -101,7 +101,7 @@ class StrokeRepositoryIntegrationTest {
                 "alice", "https://google.com", "123456789012345678901"));
         Painting painting = paintingRepository.saveAndFlush(new Painting(owner));
         Stroke stroke = new Stroke(
-                painting, position, "#123456", 0.5f, List.of(new Coordinates(1, 2)));
+                painting, position, "#123456", 0.5f, List.of(new Point(1, 2)));
 
         assertThatThrownBy(() -> strokeRepository.saveAndFlush(stroke))
                 .isInstanceOf(DataIntegrityViolationException.class)
@@ -117,7 +117,7 @@ class StrokeRepositoryIntegrationTest {
                 "alice", "https://google.com", "123456789012345678901"));
         Painting painting = paintingRepository.saveAndFlush(new Painting(owner));
         Stroke stroke = new Stroke(
-                painting, 1, "#123456", opacity, List.of(new Coordinates(1, 2)));
+                painting, 1, "#123456", opacity, List.of(new Point(1, 2)));
 
         if (valid) {
             Stroke savedStroke = strokeRepository.saveAndFlush(stroke);

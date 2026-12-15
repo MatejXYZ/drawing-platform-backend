@@ -1,6 +1,6 @@
 package cz.cvut.simecmat.painting;
 
-import cz.cvut.simecmat.painting.painting.Coordinates;
+import cz.cvut.simecmat.painting.painting.Point;
 import cz.cvut.simecmat.painting.painting.like.LikeId;
 import cz.cvut.simecmat.painting.painting.like.LikeRepository;
 import cz.cvut.simecmat.painting.painting.Painting;
@@ -71,13 +71,13 @@ class UserServiceIntegrationTest {
         jdbcTemplate.update("UPDATE paintings SET path = ? WHERE id = ?", pathD, paintingD.getId());
         jdbcTemplate.update("UPDATE paintings SET path = ? WHERE id = ?", pathF, paintingF.getId());
 
-        List<Coordinates> coordinates = List.of(new Coordinates(1, 2));
+        List<Point> points = List.of(new Point(1, 2));
         Stroke strokeB = strokeRepository.save(new Stroke(
-                paintingB, 2, "#123456", 0.5f, coordinates));
+                paintingB, 2, "#123456", 0.5f, points));
         Stroke strokeD = strokeRepository.save(new Stroke(
-                paintingD, 4, "#123456", 0.5f, coordinates));
+                paintingD, 4, "#123456", 0.5f, points));
         Stroke strokeF = strokeRepository.save(new Stroke(
-                paintingF, 3, "#123456", 0.5f, coordinates));
+                paintingF, 3, "#123456", 0.5f, points));
         strokeRepository.flush();
         likeRepository.insertIfAbsent(bob.getId(), paintingB.getId());
         likeRepository.insertIfAbsent(bob.getId(), paintingE.getId());
