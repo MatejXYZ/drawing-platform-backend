@@ -11,7 +11,7 @@ import cz.cvut.simecmat.painting.painting.dto.StrokeResponse;
 import cz.cvut.simecmat.painting.painting.dto.StrokePageResponse;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -34,35 +34,61 @@ public class StrokeService {
         this.paintingService = paintingService;
     }
 
-    public StrokePageResponse getStrokeHistory(UUID paintingId, UUID viewerId) {
+    public StrokePageResponse getStrokeHistory(
+            UUID paintingId,
+            UUID viewerId,
+            int afterPosition,
+            int limit
+    ) {
         Painting painting = paintingService.getVisiblePainting(paintingId, viewerId);
         List<Stroke> strokes = new ArrayList<>();
+        int targetCount = limit + 1;
         int lowerBound = 0;
 
         List<PaintingPath.Entry> ancestry = PaintingPath.parse(painting.getPath());
         for (PaintingPath.Entry ancestor : ancestry) {
+            if (strokes.size() == targetCount) {
+                break;
+            }
+
             int upperBound = ancestor.forkPosition();
-            List<Stroke> ancestorStrokes = strokeRepository.findInRange(
-                    ancestor.paintingId(),
-                    lowerBound,
-                    upperBound,
-                    Pageable.unpaged()
-            );
-            strokes.addAll(ancestorStrokes);
-            lowerBound = ancestor.forkPosition();
+            if (upperBound > afterPosition) {
+                int queryLowerBound = Math.max(lowerBound, afterPosition);
+                int remainingCapacity = targetCount - strokes.size();
+                List<Stroke> ancestorStrokes = strokeRepository.findInRange(
+                        ancestor.paintingId(),
+                        queryLowerBound,
+                        upperBound,
+                        PageRequest.of(0, remainingCapacity)
+                );
+                strokes.addAll(ancestorStrokes);
+            }
+            lowerBound = upperBound;
         }
 
-        strokes.addAll(strokeRepository.findInRange(
-                paintingId,
-                lowerBound,
-                null,
-                Pageable.unpaged()));
+        if (strokes.size() < targetCount) {
+            int queryLowerBound = Math.max(lowerBound, afterPosition);
+            int remainingCapacity = targetCount - strokes.size();
+            List<Stroke> ownStrokes = strokeRepository.findInRange(
+                    paintingId,
+                    queryLowerBound,
+                    null,
+                    PageRequest.of(0, remainingCapacity)
+            );
+            strokes.addAll(ownStrokes);
+        }
+
+        Integer nextAfterPosition = null;
+        if (strokes.size() > limit) {
+            strokes.removeLast();
+            nextAfterPosition = strokes.getLast().getPosition();
+        }
 
         List<StrokeResponse> responses = strokes.stream()
                 .map(StrokeResponse::from)
                 .toList();
 
-        return new StrokePageResponse(responses, null);
+        return new StrokePageResponse(responses, nextAfterPosition);
     }
 
     @Transactional

@@ -10,6 +10,8 @@ import cz.cvut.simecmat.painting.user.User;
 import cz.cvut.simecmat.painting.user.UserService;
 import cz.cvut.simecmat.painting.user.dto.UserSummary;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.Max;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -19,6 +21,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -72,9 +75,13 @@ public class PaintingController {
     }
 
     @GetMapping("/{paintingId}/strokes")
-    public StrokePageResponse getStrokeHistory(@PathVariable UUID paintingId) {
+    public StrokePageResponse getStrokeHistory(
+            @PathVariable UUID paintingId,
+            @RequestParam(defaultValue = "0") @Min(0) int afterPosition,
+            @RequestParam(defaultValue = "50") @Min(1) @Max(200) int limit
+    ) {
         UUID viewerId = userService.getCurrentUserId();
-        return strokeService.getStrokeHistory(paintingId, viewerId);
+        return strokeService.getStrokeHistory(paintingId, viewerId, afterPosition, limit);
     }
 
     @GetMapping("/{paintingId}")
