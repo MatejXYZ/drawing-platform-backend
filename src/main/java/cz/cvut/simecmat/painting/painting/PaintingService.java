@@ -53,7 +53,6 @@ public class PaintingService {
         painting.replaceThumbnail(thumbnail);
     }
 
-    @Transactional(readOnly = true)
     public byte[] getThumbnail(UUID paintingId, UUID viewerId) {
         Painting painting = getVisiblePainting(paintingId, viewerId);
         if (painting.getThumbnail() == null) {
@@ -103,7 +102,6 @@ public class PaintingService {
         }
     }
 
-    @Transactional(readOnly = true)
     public PaintingResponse getPaintingMetadata(UUID paintingId, UUID viewerId) {
         Painting painting = getVisiblePainting(paintingId, viewerId);
         boolean published = painting.getPublishedAt() != null;
@@ -122,7 +120,6 @@ public class PaintingService {
         );
     }
 
-    @Transactional(readOnly = true)
     public Painting getVisiblePainting(UUID paintingId, UUID viewerId) {
         Painting painting = getPainting(paintingId);
 

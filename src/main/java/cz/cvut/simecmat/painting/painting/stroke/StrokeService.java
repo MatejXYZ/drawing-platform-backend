@@ -33,7 +33,6 @@ public class StrokeService {
         this.paintingService = paintingService;
     }
 
-    @Transactional(readOnly = true)
     public StrokePageResponse getOwnStrokeHistory(UUID paintingId, UUID viewerId,
                                                  int afterPosition, int limit) {
         paintingService.getVisiblePainting(paintingId, viewerId);
