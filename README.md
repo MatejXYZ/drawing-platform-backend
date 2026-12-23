@@ -2,6 +2,10 @@
 
 Spring Boot backend for storing and managing branched painting histories.
 
+**Work in progress.** Fork creation is implemented, but continuing forked paintings is unfinished. A TypeScript frontend is planned.
+
+The [API contract](docs/openapi.yaml) includes both implemented and planned endpoints.
+
 ## Requirements
 
 - Java 25
@@ -27,6 +31,8 @@ DB data is stored in Docker volume.
 
 ## Running the application
 
+Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in your shell. For Google login, configure the redirect URI `http://localhost:8080/login/oauth2/code/google`.
+
 Run Gradle boot (with DB running):
 
 ```bash
@@ -48,7 +54,7 @@ Flyway applies migrations from `src/main/resources/db/migration` on application 
 Run tests:
 
 ```bash
-./gradlew test
+GOOGLE_CLIENT_ID=test-client GOOGLE_CLIENT_SECRET=test-secret ./gradlew test
 ```
 
 Docker must be running. Integration tests use a separate PostgreSQL instance provided by Testcontainers. The development database does not need to be running.
